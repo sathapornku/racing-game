@@ -1,0 +1,13 @@
+{
+  "name": "racing-game",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multiplayer browser racing game",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
