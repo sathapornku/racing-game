@@ -11,7 +11,8 @@ const LAPS = 5;
 const TRACK_COUNT = 21;
 let track = 0;
 const COLORS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#f06292'];
-const INDEX = path.join(__dirname, 'public', 'index.html');
+// the game page: public/index.html, or index.html next to this file (works even if the folder got flattened on upload)
+const INDEX = [path.join(__dirname, 'public', 'index.html'), path.join(__dirname, 'index.html')].find(f => fs.existsSync(f)) || path.join(__dirname, 'public', 'index.html');
 
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
