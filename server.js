@@ -93,7 +93,7 @@ let startAt = 0, firstFinish = 0;
 const players = () => [...clients.values()].filter(c => c.player).map(c => c.player);
 // computer cars: simulated on one player's phone (botOwner) and shared through the server like real players
 const BOT_NAMES = ['Piggy Bot', 'TomYum Bot', 'SomTam Bot', 'Turbo Turtle', 'Rocket Bot'];
-let botCount = 4, bots = [], botOwner = 0, mixMode = 1;
+let botCount = 4, bots = [], botOwner = 0, mixMode = 0;
 const racers = () => players().filter(p => p.racing).concat(bots);
 const num = v => (typeof v === 'number' && isFinite(v) ? v : 0);
 const cleanName = n => String(n || '').replace(/[<>&"]/g, '').trim().slice(0, 12);
@@ -121,14 +121,14 @@ function onMsg(c, m) {
       if (phase !== 'race' && p) startRace(c);
       break;
     case 'mode':
-      if (p && phase !== 'race') { mixMode = num(m.mix) ? 1 : 0; sendLobby(); }
+      if (p && phase !== 'race') { mixMode = Math.max(0, Math.min(6, Math.round(num(m.mix)))); sendLobby(); }
       break;
     case 'bots':
       if (p && phase !== 'race') { botCount = Math.max(0, Math.min(5, Math.round(num(m.n)))); sendLobby(); }
       break;
     case 'bst': {
       const b = bots.find(q => q.id === m.id);
-      if (b && c.id === botOwner && phase === 'race') { b.x = num(m.x); b.y = num(m.y); b.a = num(m.a); b.s = num(m.s); b.dist = num(m.d); b.f = num(m.f) & 63; }
+      if (b && c.id === botOwner && phase === 'race') { b.x = num(m.x); b.y = num(m.y); b.a = num(m.a); b.s = num(m.s); b.dist = num(m.d); b.f = num(m.f) & 255; }
       break;
     }
     case 'bfin': {
@@ -141,7 +141,7 @@ function onMsg(c, m) {
       break;
     }
     case 'st':
-      if (p && p.racing && phase === 'race') { p.x = num(m.x); p.y = num(m.y); p.a = num(m.a); p.s = num(m.s); p.dist = num(m.d); p.f = num(m.f) & 63; }
+      if (p && p.racing && phase === 'race') { p.x = num(m.x); p.y = num(m.y); p.a = num(m.a); p.s = num(m.s); p.dist = num(m.d); p.f = num(m.f) & 255; }
       break;
     case 'fin':
       if (p && p.racing && !p.finished && phase === 'race' && Date.now() > startAt) {
