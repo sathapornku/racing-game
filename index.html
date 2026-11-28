@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="th">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1b5e20">
-<title>แว๊น แว๊น</title>
+<title>Racrazy cars</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1b5e20; color: #fff;
@@ -74,47 +74,47 @@
 <body>
 <div id="app">
 <canvas id="game"></canvas>
-<div id="hud" class="hidden"><div class="big" id="hudPos">1/1</div><div id="hudLap">รอบ 1/3</div><div id="hudTime">0:00.0</div><div id="hudSpd">0 กม./ชม.</div></div>
+<div id="hud" class="hidden"><div class="big" id="hudPos">1/1</div><div id="hudLap">Lap 1/5</div><div id="hudTime">0:00.0</div><div id="hudSpd">0 km/h</div></div>
 <canvas id="mini" class="hidden" width="240" height="240"></canvas>
 <div id="center"></div>
 <div id="controls" class="hidden">
-  <div class="ctl" id="left">◀</div><div class="ctl" id="right">▶</div><div class="ctl" id="brake">เบรก</div><div class="ctl empty" id="item">?</div><div class="ctl" id="emo">😂</div>
+  <div class="ctl" id="left">◀</div><div class="ctl" id="right">▶</div><div class="ctl" id="brake">BRAKE</div><div class="ctl empty" id="item">?</div><div class="ctl" id="emo">😂</div>
   <div id="emoPick" class="hidden"></div>
 </div>
 <div id="net"></div>
 <div id="toast" class="hidden"></div>
 <div id="replayUI" class="hidden"><div class="bar top"><span class="rec">● REPLAY</span><span id="replayCap"></span></div><div class="bar bottom"></div>
-  <button id="skipBtn">ข้าม ⏭</button><div id="slowmo" class="hidden">สโลว์โมชัน 🐢</div></div>
+  <button id="skipBtn">Skip ⏭</button><div id="slowmo" class="hidden">Slow motion 🐢</div></div>
 <div id="mute" class="hidden">🔊</div>
 
 <div class="overlay" id="joinBox">
   <div class="card">
-    <h1><span id="flag">🏁</span> แว๊น แว๊น</h1>
-    <p class="sub">แข่งรถกับเพื่อนที่ต่อ Wi-Fi วงเดียวกัน</p>
-    <input id="name" maxlength="12" placeholder="ชื่อนักแข่ง" autocomplete="off">
-    <button class="main" id="joinBtn">เข้าห้อง</button>
+    <h1><span id="flag">🏁</span> Racrazy cars</h1>
+    <p class="sub">Race your friends on the same Wi-Fi or online</p>
+    <input id="name" maxlength="12" placeholder="Your racer name" autocomplete="off">
+    <button class="main" id="joinBtn">Join</button>
   </div>
 </div>
 
 <div class="overlay hidden" id="lobbyBox">
   <div class="card">
-    <h1>ห้องรอแข่ง</h1>
-    <p class="sub" id="lobbyMsg">รอเพื่อน แล้วกดเริ่มได้เลย</p>
+    <h1>Lobby</h1>
+    <p class="sub" id="lobbyMsg">Wait for friends, then start</p>
     <ul id="lobbyList"></ul>
-    <div id="botRow">🤖 บอท <button>0</button><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button> คัน</div>
-    <button class="main" id="startBtn">เริ่มแข่ง! 🚦</button>
-    <div class="legend">21 สนาม สุ่มทุกรอบ · 💧 น้ำ/น้ำแข็ง = หมุน · 🟤 โคลน = ช้า · ⚡ ลูกศร = เร่ง<br>ระวัง สัตว์ คนเล่นสกี รถบนถนน รถไฟ และระเบิด!<br>มีสะพาน เนิน (ลายเหลืองดำ = กระโดด) และอุโมงค์</div>
-    <div class="hint">ให้เพื่อนเปิด <b id="addr"></b><br>บนมือถือที่ต่อ Wi-Fi เดียวกัน</div>
+    <div id="botRow">🤖 Bots <button>0</button><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button></div>
+    <button class="main" id="startBtn">Start race! 🚦</button>
+    <div class="legend">21 tracks, random every race · 💧 water/ice = spin · 🟤 mud = slow · ⚡ arrows = boost<br>Watch out for animals, skiers, traffic, trains and bombs!<br>Bridges, hills (yellow/black stripes = jump) and tunnels</div>
+    <div class="hint">Friends open <b id="addr"></b><br>on a phone on the same Wi-Fi</div>
   </div>
 </div>
 
 <div class="overlay hidden" id="resultBox">
   <div class="card">
-    <h1>🏆 ผลการแข่ง</h1>
+    <h1>🏆 Results</h1>
     <p class="sub" id="resultTrack"></p>
     <ul id="resultList"></ul>
-    <button class="main" id="againBtn">กลับห้องรอ</button>
-    <div class="hint">จะกลับห้องรออัตโนมัติใน 45 วินาที</div>
+    <button class="main" id="againBtn">Back to lobby</button>
+    <div class="hint">Back to the lobby automatically in 45 seconds</div>
   </div>
 </div>
 
@@ -127,52 +127,52 @@ const $ = id => document.getElementById(id);
 // ---------------- tracks ----------------
 // 4 hand-drawn tracks + 16 generated ones. Every phone builds the same track from the same numbers.
 const TRACKS = [
-  { name: 'ป่าเขียว', bg: '#1b5e20', run: '#43a047', road: '#546e7a', deco: 'tree',
+  { name: 'Green Forest', bg: '#1b5e20', run: '#43a047', road: '#546e7a', deco: 'tree',
     haz: ['boost','water','cone','water','cones','boost','water','cone','water','boost','cones','water'],
     ctrl: [[0,0],[600,-50],[1100,0],[1400,250],[1350,600],[1000,750],[700,650],[450,800],[500,1100],[900,1250],[1300,1200],[1650,1350],[1700,1700],[1300,1900],[600,1850],[100,1650],[-150,1250],[-100,800],[-300,450],[-250,100]] },
-  { name: 'ทะเลทราย', bg: '#c9a26b', run: '#e3c48d', road: '#6d5d4b', deco: 'cactus',
+  { name: 'Desert', bg: '#c9a26b', run: '#e3c48d', road: '#6d5d4b', deco: 'cactus',
     haz: ['boost','animal:camel','cone','cones','boost','animal:camel','cone','boost','cones'],
     gen: [7, 12, .3, 1, 1] },
-  { name: 'ลานหิมะ', bg: '#cfe3ee', run: '#f5fbff', road: '#5c6f7b', deco: 'pine',
+  { name: 'Snowfield', bg: '#cfe3ee', run: '#f5fbff', road: '#5c6f7b', deco: 'pine',
     haz: ['ice','skier','boost','ice','cones','skier','ice','boost','skier','ice'],
     ctrl: [[0,0],[500,-100],[900,100],[900,500],[600,700],[300,900],[400,1300],[800,1500],[1300,1400],[1500,1000],[1400,500],[1500,100],[1300,-300],[700,-500],[100,-450],[-250,-250]] },
-  { name: 'เมืองกลางคืน', bg: '#1c2331', run: '#2f3b4c', road: '#3a4250', deco: 'building', lights: true, night: true,
+  { name: 'Night City', bg: '#1c2331', run: '#2f3b4c', road: '#3a4250', deco: 'building', lights: true, night: true,
     haz: ['traffic','cone','water','traffic','boost','cones','traffic','water','boost','traffic2'],
     ctrl: [[0,0],[800,0],[1200,0],[1300,300],[1000,450],[1000,800],[1300,950],[1300,1300],[900,1400],[400,1300],[100,1400],[-250,1250],[-300,800],[-50,550],[-300,300],[-250,50]] },
-  { name: 'ทุ่งโคลน', bg: '#4e342e', run: '#6d4c41', road: '#8d6e63', deco: 'tree', gen: [11, 12, .3, 1.2, .9],
+  { name: 'Mud Fields', bg: '#4e342e', run: '#6d4c41', road: '#8d6e63', deco: 'tree', gen: [11, 12, .3, 1.2, .9],
     haz: ['mud','animal:cow','mud','cones','animal:cow','boost','mud','animal:cow','mud','water'] },
-  { name: 'ลานสกี', bg: '#e3f2fd', run: '#ffffff', road: '#90a4ae', deco: 'pine', gen: [29, 14, .35, .9, 1.25],
+  { name: 'Ski Slope', bg: '#e3f2fd', run: '#ffffff', road: '#90a4ae', deco: 'pine', gen: [29, 14, .35, .9, 1.25],
     haz: ['skier','skier','ice','boost','skier','skier','ice','cones','skier','skier','boost'] },
-  { name: 'ทางรถไฟชนบท', bg: '#558b2f', run: '#7cb342', road: '#616161', deco: 'tree', gen: [37, 11, .25, 1.3, .8],
+  { name: 'Country Railway', bg: '#558b2f', run: '#7cb342', road: '#616161', deco: 'tree', gen: [37, 11, .25, 1.3, .8],
     haz: ['train','water','boost','cone','train','cones','water','boost'] },
-  { name: 'สมรภูมิระเบิด', bg: '#6d6a4f', run: '#8a8661', road: '#5d5d4d', deco: 'rock', gen: [41, 13, .3, 1, 1.1],
+  { name: 'Bomb Battlefield', bg: '#6d6a4f', run: '#8a8661', road: '#5d5d4d', deco: 'rock', gen: [41, 13, .3, 1, 1.1],
     haz: ['bomb','bomb','cones','bomb','boost','bomb','water','bomb','cones','bomb'] },
-  { name: 'ฟาร์มเป็ด', bg: '#689f38', run: '#9ccc65', road: '#8d6e63', deco: 'tree', gen: [53, 12, .38, 1.1, 1],
+  { name: 'Duck Farm', bg: '#689f38', run: '#9ccc65', road: '#8d6e63', deco: 'tree', gen: [53, 12, .38, 1.1, 1],
     haz: ['animal:duck','water','animal:duck','mud','animal:duck','boost','animal:duck','water','animal:duck','cones'] },
-  { name: 'เมืองกลางวัน', bg: '#78909c', run: '#b0bec5', road: '#455a64', deco: 'building', lights: true, gen: [61, 10, .22, 1.25, 1],
+  { name: 'Downtown', bg: '#78909c', run: '#b0bec5', road: '#455a64', deco: 'building', lights: true, gen: [61, 10, .22, 1.25, 1],
     haz: ['traffic','traffic2','cones','traffic','boost','traffic2','water','traffic','cones','boost'] },
-  { name: 'ชายหาด', bg: '#ffe0b2', run: '#fff3e0', road: '#a1887f', deco: 'palm', gen: [71, 13, .33, 1.35, .85],
+  { name: 'Beach', bg: '#ffe0b2', run: '#fff3e0', road: '#a1887f', deco: 'palm', gen: [71, 13, .33, 1.35, .85],
     haz: ['animal:crab','water','animal:crab','boost','water','animal:crab','cones','water','animal:crab','boost'] },
-  { name: 'ภูเขาไฟ', bg: '#3e2723', run: '#5d4037', road: '#424242', deco: 'rock', night: true, gen: [83, 14, .4, 1, 1],
+  { name: 'Volcano', bg: '#3e2723', run: '#5d4037', road: '#424242', deco: 'rock', night: true, gen: [83, 14, .4, 1, 1],
     haz: ['lava','rock','lava','boost','lava','rock','cones','lava','rock','boost'] },
-  { name: 'ป่าดงดิบ', bg: '#1b5e20', run: '#2e7d32', road: '#795548', deco: 'tree', gen: [97, 15, .36, 1.1, 1.15],
+  { name: 'Jungle', bg: '#1b5e20', run: '#2e7d32', road: '#795548', deco: 'tree', gen: [97, 15, .36, 1.1, 1.15],
     haz: ['animal:monkey','mud','animal:monkey','water','animal:monkey','boost','mud','animal:monkey','cones','animal:monkey'] },
-  { name: 'ทุ่งดอกไม้', bg: '#7cb342', run: '#aed581', road: '#6d4c41', deco: 'flower', gen: [101, 11, .3, 1.15, 1.05],
+  { name: 'Flower Meadow', bg: '#7cb342', run: '#aed581', road: '#6d4c41', deco: 'flower', gen: [101, 11, .3, 1.15, 1.05],
     haz: ['animal:cow','boost','animal:chicken','water','animal:cow','boost','animal:chicken','cones','boost'] },
-  { name: 'ทางด่วนกลางคืน', bg: '#1a1a2e', run: '#2c2c44', road: '#333340', deco: 'building', lights: true, night: true, gen: [113, 9, .2, 1.4, .9],
+  { name: 'Night Expressway', bg: '#1a1a2e', run: '#2c2c44', road: '#333340', deco: 'building', lights: true, night: true, gen: [113, 9, .2, 1.4, .9],
     haz: ['traffic','traffic','traffic2','boost','traffic','traffic2','traffic','boost','traffic','cones','traffic2','traffic'] },
-  { name: 'สถานีรถไฟ', bg: '#607d8b', run: '#90a4ae', road: '#455a64', deco: 'building', lights: true, gen: [127, 12, .28, 1.2, 1],
+  { name: 'Train Station', bg: '#607d8b', run: '#90a4ae', road: '#455a64', deco: 'building', lights: true, gen: [127, 12, .28, 1.2, 1],
     haz: ['train','traffic','train','cones','traffic2','boost','train','water'] },
-  { name: 'ทะเลสาบน้ำแข็ง', bg: '#b3e5fc', run: '#e1f5fe', road: '#8fb8cf', deco: 'pine', gen: [131, 13, .3, 1.05, 1.2],
+  { name: 'Frozen Lake', bg: '#b3e5fc', run: '#e1f5fe', road: '#8fb8cf', deco: 'pine', gen: [131, 13, .3, 1.05, 1.2],
     haz: ['ice','ice','skier','ice','boost','ice','skier','ice','ice','cones','ice'] },
-  { name: 'ฐานทัพอากาศ', bg: '#546e7a', run: '#78909c', road: '#37474f', deco: 'rock', gen: [149, 10, .25, 1.3, 1],
+  { name: 'Air Base', bg: '#546e7a', run: '#78909c', road: '#37474f', deco: 'rock', gen: [149, 10, .25, 1.3, 1],
     haz: ['bomb','cones','bomb','boost','train','bomb','cones','bomb','boost','bomb'] },
-  { name: 'หมู่บ้านชนบท', bg: '#8bc34a', run: '#aed581', road: '#a1887f', deco: 'tree', gen: [157, 14, .34, 1, 1.15],
+  { name: 'Country Village', bg: '#8bc34a', run: '#aed581', road: '#a1887f', deco: 'tree', gen: [157, 14, .34, 1, 1.15],
     haz: ['animal:chicken','train','animal:cow','mud','animal:duck','boost','animal:chicken','water','animal:cow'] },
-  { name: 'รวมมิตรสุดป่วน', bg: '#4a148c', run: '#6a1b9a', road: '#37474f', deco: 'building', lights: true, night: true, gen: [173, 16, .32, 1.15, 1.1],
+  { name: 'Total Chaos', bg: '#4a148c', run: '#6a1b9a', road: '#37474f', deco: 'building', lights: true, night: true, gen: [173, 16, .32, 1.15, 1.1],
     haz: ['bomb','animal:cow','train','skier','traffic','lava','mud','boost','animal:duck','cones','bomb','traffic2','water','boost'] },
   // one long straight, counted as 20 short laps
-  { name: 'ทางตรงมรณะ', bg: '#558b2f', run: '#9ccc65', road: '#424242', deco: 'tree', lights: true, sprint: 20,
+  { name: 'Death Straight', bg: '#558b2f', run: '#9ccc65', road: '#424242', deco: 'tree', lights: true, sprint: 20,
     haz: ['boost','water','cones','animal:cow','mud','train','boost','skier','ice','bomb','cone','animal:duck','traffic','water','boost','lava','cones','rock',
       'animal:camel','mud','train','boost','animal:chicken','water','cones','bomb','animal:monkey','ice','boost','traffic2','cone','animal:crab','water','bomb','boost','cones'] },
 ];
@@ -523,7 +523,7 @@ function hazards(dt, t, car = me) {
 const ITEM_ICON = { missile: '🚀', shield: '🛡️', oil: '🛢️', squid: '🦑', rocket: '🔥', magnet: '🧲', dance: '💃' };
 const ALL_ITEMS = ['dance', 'missile', 'squid', 'magnet', 'oil', 'shield', 'rocket'];
 let MAGNET = null;
-const TAUNTS = ['ฮ่าฮ่าฮ่าฮ่าฮ่า 😂', 'ว๊าย รถกาก 🤣', 'ว๊าย เต่า 🐢', 'เรียกพี่สิน้อง 😎'];
+const TAUNTS = ['Hahahahaha 😂', 'Ew, junk car 🤣', 'Ew, turtle 🐢', 'Call me boss, kid 😎'];
 const BOXES = [], MISSILES = new Map(), OILS = new Map(), BUBBLES = new Map(), BOOMS = [];
 let fxSeq = 0;
 function buildBoxes() {
@@ -579,27 +579,27 @@ function useItem() {
     sfx.splat();
   } else if (it === 'rocket') {
     // strap on a rocket: the car drives itself along the road very fast and nothing can touch it
-    me.rocket = 5; me.rocketOff = null; sfx.boost(); toast('ติดจรวด! 🔥'); recEvent('rocket', myId, 3.5);
+    me.rocket = 5; me.rocketOff = null; sfx.boost(); toast('Rocket boost! 🔥'); recEvent('rocket', myId, 3.5);
   } else if (it === 'magnet') {
     // super magnet: every car still racing is pulled in behind me like train carriages
     const list = allCars().filter(o => o !== me && !o.finished && !o.ftime).sort((a, b) => (b.dist || 0) - (a.dist || 0)).map(o => o.id);
-    if (!list.length) { refund(it); toast('ยังไม่มีรถให้ดูด 🧲'); return; }
+    if (!list.length) { refund(it); toast('No cars to pull in 🧲'); return; }
     fx({ k: 'magnet', list }); sfx.shieldOn();
   } else if (it === 'dance') {
     // everybody else stops and dances on the spot
-    if (!allCars().some(o => o !== me && !o.finished && !o.ftime)) { refund(it); toast('ยังไม่มีใครให้สั่งเต้น 💃'); return; }
+    if (!allCars().some(o => o !== me && !o.finished && !o.ftime)) { refund(it); toast('Nobody to make dance 💃'); return; }
     fx({ k: 'dance' });
   } else if (it === 'squid') {
     // squid squirts ink over the screen of the car ahead (or the nearest car)
     const to = pickTarget(true) || pickTarget(false);
-    if (!to) { refund(it); toast('ยังไม่มีใครให้พ่นหมึกใส่ 🦑'); return; }
+    if (!to) { refund(it); toast('Nobody to ink 🦑'); return; }
     fx({ k: 'ink', to }); sfx.splat();
   }
 }
 function sendTaunt(text) {
   show('emoPick', false);
   const to = pickTarget(false);
-  if (!to) { toast('ยังไม่มีเพื่อนให้หัวเราะใส่ 😅'); return; }
+  if (!to) { toast('Nobody to laugh at yet 😅'); return; }
   fx({ k: 'emo', to, text });
 }
 function handleFx(from, m) {
@@ -614,20 +614,20 @@ function handleFx(from, m) {
       const c = id === myId ? (me.racing && !me.finished ? me : null) : others.get(id);
       if (c && (c === me || c.local) && !c.finished) c.tow = { from, k, until };
     });
-    if (list.includes(myId) && me.racing && !me.finished) { toast('แม่เหล็กของ ' + playerInfo(from).name + ' ดูดมาต่อท้าย 🧲'); sfx.shieldOn(); }
+    if (list.includes(myId) && me.racing && !me.finished) { toast(playerInfo(from).name + "'s magnet pulled you in 🧲"); sfx.shieldOn(); }
   }
   else if (m.k === 'dance') {
     recEvent('dance', from, 7);
     for (const c of allCars()) if (c.id !== from && !(c === me && from === myId) && (c === me || c.local) && !c.finished && !(c.rocket > 0)) { c.dance = 3; c.s = 0; }
-    if (from !== myId && me.racing && !me.finished && me.dance > 0) { toast(playerInfo(from).name + ' สั่งให้เต้น! 💃🕺'); navigator.vibrate && navigator.vibrate([60, 60, 60]); }
+    if (from !== myId && me.racing && !me.finished && me.dance > 0) { toast(playerInfo(from).name + ' made you dance! 💃🕺'); navigator.vibrate && navigator.vibrate([60, 60, 60]); }
     sfx.fanfare();
   }
   else if (m.k === 'ink') {
     recEvent('ink', m.to, 3);
-    BUBBLES.set(m.to, { text: '🦑 โดนหมึก!', until: now + 2500 });
+    BUBBLES.set(m.to, { text: '🦑 Inked!', until: now + 2500 });
     if (m.to === myId && me.racing) {
-      if (me.shield > 0) { me.shield = 0; sfx.pop(); toast('โล่กันหมึกไว้ได้! 🛡️'); }
-      else { splashInk(); sfx.splat(); toast('โดนหมึกปลาหมึกจาก ' + playerInfo(from).name + ' 🦑'); navigator.vibrate && navigator.vibrate([30, 30, 60]); }
+      if (me.shield > 0) { me.shield = 0; sfx.pop(); toast('Shield blocked the ink! 🛡️'); }
+      else { splashInk(); sfx.splat(); toast('Inked by ' + playerInfo(from).name + ' 🦑'); navigator.vibrate && navigator.vibrate([30, 30, 60]); }
     }
   }
   else if (m.k === 'oilgone') OILS.delete(m.id);
@@ -652,11 +652,11 @@ function updateItems(dt) {
     ms.x += Math.cos(ms.a) * 820 * dt; ms.y += Math.sin(ms.a) * 820 * dt;
     // the car that gets hit decides the hit, so it is always fair on the victim's screen
     if (me.racing && !(me.rocket > 0) && ms.owner !== myId && Math.hypot(me.x - ms.x, me.y - ms.y) < 32) {
-      if (me.shield > 0) { me.shield = 0; sfx.pop(); toast('โล่กันจรวดไว้ได้! 🛡️'); }
+      if (me.shield > 0) { me.shield = 0; sfx.pop(); toast('Shield blocked the missile! 🛡️'); }
       else {
         applyHit(Math.cos(ms.a) * 420, Math.sin(ms.a) * 420, me.x, me.y);
         me.s *= 0.25; me.spin = SPIN; me.spinA = me.a; me.spinDir = 1;
-        toast('โดนจรวดของ ' + playerInfo(ms.owner).name + ' 💥');
+        toast('Hit by ' + playerInfo(ms.owner).name + "'s missile 💥");
       }
       fx({ k: 'mboom', id, x: Math.round(ms.x), y: Math.round(ms.y) });
     }
@@ -690,7 +690,7 @@ function updateItems(dt) {
     b.back = now + 4000;
     if (!me.item) {
       const r = Math.random();
-      if (r < .03) { me.bag = ALL_ITEMS.slice(1); me.item = ALL_ITEMS[0]; sfx.fanfare(); toast('🎁 ไอเทมพิเศษสุด! ได้ทุกอย่าง กดใช้ทีละอัน'); }
+      if (r < .03) { me.bag = ALL_ITEMS.slice(1); me.item = ALL_ITEMS[0]; sfx.fanfare(); toast('🎁 MEGA ITEM! You got everything, use one at a time'); }
       else if (_rz) { me.item = 'rocket'; sfx.pickup(); }
       else { me.item = r < .23 ? 'missile' : r < .38 ? 'shield' : r < .51 ? 'oil' : r < .66 ? 'squid' : r < .8 ? 'rocket' : r < .92 ? 'magnet' : 'dance'; sfx.pickup(); }
       updateItemBtn();
@@ -902,15 +902,15 @@ try { myName = localStorage.getItem('racerName') || ''; } catch (e) {}
 $('name').value = myName;
 $('addr').textContent = location.host;
 if (/^(localhost|127\.)/.test(location.hostname)) fetch('/info').then(r => r.json()).then(i => {
-  if (i.ips.length) $('addr').textContent = i.ips.map(ip => ip + ':' + i.port).join(' หรือ ');
+  if (i.ips.length) $('addr').textContent = i.ips.map(ip => ip + ':' + i.port).join(' or ');
 }).catch(() => {});
 
 // ---------------- network ----------------
 function connect() {
-  $('net').textContent = 'กำลังเชื่อมต่อ...';
+  $('net').textContent = 'Connecting...';
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.onopen = () => { $('net').textContent = ''; if (joined) sendMsg({ t: 'join', name: myName }); };
-  ws.onclose = () => { $('net').textContent = 'หลุดการเชื่อมต่อ กำลังต่อใหม่...'; me.racing = false; setTimeout(connect, 1000); };
+  ws.onclose = () => { $('net').textContent = 'Connection lost, reconnecting...'; me.racing = false; setTimeout(connect, 1000); };
   ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } onMsg(m); };
 }
 const sendMsg = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
@@ -956,11 +956,11 @@ function renderLobby() {
     if (p.bot) continue;
     const li = document.createElement('li');
     const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = p.color;
-    const nm = document.createElement('span'); nm.textContent = p.name + (p.id === myId ? ' (คุณ)' : '');
+    const nm = document.createElement('span'); nm.textContent = p.name + (p.id === myId ? ' (you)' : '');
     li.append(sw, nm); ul.append(li);
   }
   const inRace = phase === 'race' && !me.racing;
-  $('lobbyMsg').textContent = inRace ? 'กำลังแข่งอยู่ รอรอบหน้านะ' : 'ผู้เล่น ' + lobbyPlayers.filter(p => !p.bot).length + ' คน · ใครก็กดเริ่มได้';
+  $('lobbyMsg').textContent = inRace ? 'A race is on, wait for the next one' : lobbyPlayers.filter(p => !p.bot).length + ' player(s) · anyone can start';
   $('startBtn').disabled = phase === 'race';
   if (phase === 'lobby') { endReplay(); show('resultBox', false); show('lobbyBox', true); resetZoom(); }
   else if (inRace) show('lobbyBox', true);
@@ -971,7 +971,7 @@ let _rz = false; try { _rz = localStorage.getItem('rz') === '1'; } catch (e) {}
     $('flag').textContent = _rz ? '🏎️' : '🏁'; setTimeout(() => { $('flag').textContent = '🏁'; }, 900); navigator.vibrate && navigator.vibrate(_rz ? [40, 40, 40] : 120); } }); }
 $('joinBtn').onclick = () => {
   sfx.init();
-  myName = $('name').value.trim().slice(0, 12) || 'นักซิ่ง';
+  myName = $('name').value.trim().slice(0, 12) || 'Racer';
   try { localStorage.setItem('racerName', myName); } catch (e) {}
   joined = true; sendMsg({ t: 'join', name: myName });
   show('joinBox', false); show('lobbyBox', true); renderLobby();
@@ -991,14 +991,14 @@ function showResults(list) {
   me.racing = false; phase = 'results';
   show('controls', false); show('hud', false); show('mini', false); show('mute', false); show('lobbyBox', false);
   $('center').textContent = '';
-  $('resultTrack').textContent = 'สนาม' + THEME.name;
+  $('resultTrack').textContent = 'Track: ' + THEME.name;
   const ul = $('resultList'); ul.innerHTML = '';
   list.forEach((p, i) => {
     const li = document.createElement('li');
     const rk = document.createElement('span'); rk.className = 'rank'; rk.textContent = ['🥇','🥈','🥉'][i] || (i + 1);
     const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = p.color;
-    const nm = document.createElement('span'); nm.textContent = p.name + (p.id === myId ? ' (คุณ)' : '');
-    const tm = document.createElement('span'); tm.className = 'time'; tm.textContent = p.finished ? fmt(p.ftime) : 'ไม่จบ';
+    const nm = document.createElement('span'); nm.textContent = p.name + (p.id === myId ? ' (you)' : '');
+    const tm = document.createElement('span'); tm.className = 'time'; tm.textContent = p.finished ? fmt(p.ftime) : 'DNF';
     li.append(rk, sw, nm, tm); ul.append(li);
   });
   pendingResults = list;
@@ -1327,7 +1327,7 @@ function drawTrack() {
       if (fin) { for (let r = 0; r < 10; r++) for (let c = 0; c < 3; c++) { ctx.fillStyle = (r + c) % 2 ? '#111' : '#fff'; ctx.fillRect(-21 + c * 14, -HALF + r * 14, 14, 14); } }
       else { ctx.fillStyle = '#ffffffcc'; ctx.fillRect(-4, -HALF, 8, 2 * HALF); }
       ctx.rotate(-tang(i) - camA); ctx.fillStyle = '#fff'; ctx.font = 'bold 30px system-ui'; ctx.textAlign = 'center';
-      ctx.lineWidth = 5; ctx.strokeStyle = '#000a'; const t = fin ? 'เส้นชัย 🏁' : 'รอบ ' + (k + 1);
+      ctx.lineWidth = 5; ctx.strokeStyle = '#000a'; const t = fin ? 'FINISH 🏁' : 'Lap ' + (k + 1);
       ctx.strokeText(t, 0, 0); ctx.fillText(t, 0, 0);
       ctx.restore();
     }
@@ -1642,8 +1642,8 @@ function recFrame(dt) {
   REC.frames.push({ t, cars, ms: [...MISSILES.values()].map(m => [m.x, m.y, m.a]) });
 }
 const CAPTION = {
-  crash: n => 'ชนสนั่น! 💥 ' + n, missile: n => n + ' โดนจรวด! 🚀', jump: n => n + ' บินข้ามเนิน! 🛫', magnet: n => 'แม่เหล็กของ ' + n + ' ดูดทั้งสนาม! 🧲',
-  dance: n => n + ' สั่งทุกคันเต้น! 💃', ink: n => n + ' โดนหมึก! 🦑', rocket: n => n + ' ติดจรวด! 🔥', lead: n => n + ' แซงขึ้นนำ! 🏎️', finish: n => n + ' เข้าเส้นชัย! 🏁',
+  crash: n => 'Big crash! 💥 ' + n, missile: n => n + ' hit by a missile! 🚀', jump: n => n + ' flies over the hill! 🛫', magnet: n => n + "'s magnet pulls everyone! 🧲",
+  dance: n => n + ' makes everyone dance! 💃', ink: n => n + ' gets inked! 🦑', rocket: n => n + ' rocket boost! 🔥', lead: n => n + ' takes the lead! 🏎️', finish: n => n + ' crosses the line! 🏁',
 };
 function buildClips(list) {
   if (REC.frames.length < 40) return [];
@@ -1775,19 +1775,19 @@ function myRank() {
 }
 function hud() {
   const now = serverNow(), [r, n] = myRank();
-  $('hudPos').textContent = 'อันดับ ' + r + '/' + n;
+  $('hudPos').textContent = 'Pos ' + r + '/' + n;
   const laps = SPRINT ? THEME.sprint : LAPS, per = finD() / laps;
-  $('hudLap').textContent = 'รอบ ' + Math.max(1, Math.min(laps, Math.floor(me.dist / per) + 1)) + '/' + laps;
+  $('hudLap').textContent = 'Lap ' + Math.max(1, Math.min(laps, Math.floor(me.dist / per) + 1)) + '/' + laps;
   $('hudTime').textContent = fmt(me.finished ? me.ftime : now - startAt);
-  $('hudSpd').textContent = Math.round(Math.abs(me.s) * 0.4) + ' กม./ชม.';
+  $('hudSpd').textContent = Math.round(Math.abs(me.s) * 0.4) + ' km/h';
   const c = $('center'); c.classList.remove('small');
   const cnt = now < startAt ? Math.ceil((startAt - now) / 1000) : now < startAt + 800 ? 0 : -1;
   if (cnt !== lastCount) { if (cnt > 0 && cnt <= 3) sfx.beep(false); else if (cnt === 0) sfx.beep(true); lastCount = cnt; }
-  if (now < startAt - 3000) { c.classList.add('small'); c.textContent = 'สนาม: ' + THEME.name; }
+  if (now < startAt - 3000) { c.classList.add('small'); c.textContent = 'Track: ' + THEME.name; }
   else if (now < startAt) c.textContent = Math.ceil((startAt - now) / 1000);
-  else if (me.spin > 0) { c.classList.add('small'); c.textContent = 'ลื่น! 💦'; }
+  else if (me.spin > 0) { c.classList.add('small'); c.textContent = 'Slippery! 💦'; }
   else if (now < startAt + 800) c.textContent = 'GO!';
-  else if (me.finished) { c.classList.add('small'); c.textContent = 'เข้าเส้นชัย! อันดับ ' + r + ' 🎉'; }
+  else if (me.finished) { c.classList.add('small'); c.textContent = 'Finished! Place ' + r + ' 🎉'; }
   else c.textContent = '';
 }
 

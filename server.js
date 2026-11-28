@@ -92,7 +92,7 @@ let startAt = 0, firstFinish = 0;
 
 const players = () => [...clients.values()].filter(c => c.player).map(c => c.player);
 // computer cars: simulated on one player's phone (botOwner) and shared through the server like real players
-const BOT_NAMES = ['บอทหมูเด้ง', 'บอทต้มยำ', 'บอทส้มตำ', 'บอทเต่าซิ่ง', 'บอทจรวด'];
+const BOT_NAMES = ['Piggy Bot', 'TomYum Bot', 'SomTam Bot', 'Turbo Turtle', 'Rocket Bot'];
 let botCount = 4, bots = [], botOwner = 0;
 const racers = () => players().filter(p => p.racing).concat(bots);
 const num = v => (typeof v === 'number' && isFinite(v) ? v : 0);
@@ -110,7 +110,7 @@ function onMsg(c, m) {
       if (p) { p.name = cleanName(m.name) || p.name; sendLobby(); break; }
       const used = new Set(players().map(q => q.color));
       c.player = {
-        id: c.id, name: cleanName(m.name) || 'ผู้เล่น ' + c.id,
+        id: c.id, name: cleanName(m.name) || 'Player ' + c.id,
         color: COLORS.find(x => !used.has(x)) || COLORS[c.id % COLORS.length],
         x: 0, y: 0, a: 0, s: 0, dist: -1e9, finished: false, ftime: 0, racing: false,
       };
