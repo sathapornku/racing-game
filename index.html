@@ -999,7 +999,8 @@ function drawItemsHigh(time) {
 
 // ---------------- sound (synthesised, no files) ----------------
 const sfx = (() => {
-  let ac = null, master, eng, o1, o2, engF, skidG, grassG, noise, muted = false;
+  let ac = null, master, eng, o1, o2, engF, skidG, grassG, waterG, windG, lfo, lfoG, noise, muted = false;
+  const V = { veh: '', beat: 0, beat2: 0, next: 0, gait: 0 };
   try { muted = localStorage.getItem('mute') === '1'; } catch (e) {}
   const t = () => ac.currentTime;
   function init() {
@@ -1019,7 +1020,25 @@ const sfx = (() => {
       const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
       const g = ac.createGain(); g.gain.value = 0; src.connect(fl); fl.connect(g); g.connect(master); src.start(); return g; };
     skidG = loop('bandpass', 2400, 7); grassG = loop('lowpass', 260, 1);
+    waterG = loop('lowpass', 650, .8); windG = loop('bandpass', 1400, .6);
+    // wobble on the motor sound: propeller buzz for planes, chop for boats
+    lfo = ac.createOscillator(); lfo.frequency.value = 20; lfoG = ac.createGain(); lfoG.gain.value = 0; lfo.connect(lfoG); lfoG.connect(eng.gain); lfo.start();
   }
+  // a horse whinny: a high voice that wobbles and falls
+  function neigh(vol) { if (!ac) return; const o = ac.createOscillator(), v = ac.createOscillator(), vg = ac.createGain(), f = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(700, t()); o.frequency.linearRampToValueAtTime(1050, t() + .15); o.frequency.exponentialRampToValueAtTime(420, t() + 1.1);
+    v.frequency.value = 11; vg.gain.value = 70; v.connect(vg); vg.connect(o.frequency);
+    f.type = 'bandpass'; f.frequency.value = 1300; f.Q.value = 2.5;
+    g.gain.setValueAtTime(0.001, t()); g.gain.exponentialRampToValueAtTime(vol, t() + .08); g.gain.setValueAtTime(vol, t() + .7); g.gain.exponentialRampToValueAtTime(0.001, t() + 1.2);
+    o.connect(f); f.connect(g); g.connect(master); o.start(); v.start(); o.stop(t() + 1.3); v.stop(t() + 1.3);
+    setTimeout(() => burst('bandpass', 500, .35, vol * 1.5), 1150); }   // snort at the end
+  function hoof(vol) { tone(95, .09, 'sine', vol, 45); burst('lowpass', 420, .07, vol * .8); }
+  function stroke(vol, f) { burst('bandpass', f || 1100, .28, vol); burst('highpass', 2600, .12, vol * .5); }
+  function clack(vol) { burst('highpass', 1800, .05, vol); tone(240, .06, 'square', vol * .25, 120); }
+  function trainHorn() { [277, 349, 415].forEach(f => { if (!ac) return; const o = ac.createOscillator(), fl = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = 'sawtooth'; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.value = 1400;
+    g.gain.setValueAtTime(0.001, t()); g.gain.exponentialRampToValueAtTime(.07, t() + .06); g.gain.setValueAtTime(.07, t() + 1.3); g.gain.exponentialRampToValueAtTime(0.001, t() + 1.6);
+    o.connect(fl); fl.connect(g); g.connect(master); o.start(); o.stop(t() + 1.7); }); }
   function tone(f, dur, type, vol, to) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = type;
     o.frequency.setValueAtTime(f, t()); if (to) o.frequency.exponentialRampToValueAtTime(to, t() + dur);
     g.gain.setValueAtTime(vol, t()); g.gain.exponentialRampToValueAtTime(0.001, t() + dur);
@@ -1035,6 +1054,43 @@ const sfx = (() => {
       engF.frequency.setTargetAtTime(400 + v * 3 + (boost ? 800 : 0), t(), 0.05);
       eng.gain.setTargetAtTime(on ? 0.06 + v / MAXS * 0.06 : 0, t(), 0.08); },
     skid(v) { if (ac) skidG.gain.setTargetAtTime(v * 0.1, t(), 0.04); },
+    // every frame: the sound of whatever I am racing in (car, boat, train, plane, horse or swimmer)
+    vehicle(dt, veh, speed, on, boost, st) {
+      if (!ac) return;
+      const v = Math.abs(speed), r = Math.min(1.3, v / MAXS), now = performance.now() / 1000;
+      if (veh !== V.veh) { V.veh = veh; V.next = now + 6 + Math.random() * 8; if (on && veh === 'horse') neigh(.18); if (on && veh === 'train') trainHorn(); }
+      const motor = veh === 'car' || veh === 'boat' || veh === 'train' || veh === 'plane';
+      let water = 0, wind = 0, lfoD = 0;
+      if (!on) { eng.gain.setTargetAtTime(0, t(), .08); waterG.gain.setTargetAtTime(0, t(), .1); windG.gain.setTargetAtTime(0, t(), .1); lfoG.gain.setTargetAtTime(0, t(), .05); return; }
+      if (veh === 'car') this.engine(speed, true, boost);
+      else if (motor) {
+        // boat: buzzing outboard; train: deep diesel; plane: propeller drone
+        const base = veh === 'boat' ? 70 + v * .22 : veh === 'train' ? 28 + v * .09 : 90 + v * .12;
+        o1.frequency.setTargetAtTime(base, t(), .08); o2.frequency.setTargetAtTime(base * (veh === 'train' ? 1.5 : .5), t(), .08);
+        engF.frequency.setTargetAtTime(veh === 'train' ? 300 + v * .6 : veh === 'boat' ? 700 + v * 2 : 900 + v * 1.5, t(), .08);
+        eng.gain.setTargetAtTime(veh === 'train' ? .09 + r * .05 : .05 + r * .05, t(), .08);
+        if (veh === 'boat') { water = .12 + r * .25; lfoD = .02; lfo.frequency.setTargetAtTime(9 + v * .02, t(), .1); }
+        if (veh === 'plane') { wind = .05 + r * .12; lfoD = .035; lfo.frequency.setTargetAtTime(24 + v * .05, t(), .1); }
+      } else eng.gain.setTargetAtTime(0, t(), .08);
+      lfoG.gain.setTargetAtTime(lfoD, t(), .05);
+      // rhythm sounds: rail joints, hooves, swimming strokes, waves slapping the hull
+      if (veh === 'train' && v > 20) { V.beat += dt * v / 95; if (V.beat >= 1) { V.beat -= 1; clack(.18); setTimeout(() => clack(.15), 90); } }
+      if (veh === 'horse' && v > 15) {
+        // four-beat gallop: three quick hooves and a pause
+        V.beat += dt * (1.2 + v / 160); const k = Math.floor(V.beat * 4) % 4;
+        if (k !== V.gait) { V.gait = k; if (k < 3) hoof(.35 + r * .25); }
+        if (now > V.next) { neigh(.16); V.next = now + 9 + Math.random() * 12; }
+      }
+      if (veh === 'swim') {
+        water = .06 + r * .1;
+        const rate = st === 1 ? .9 : st === 2 ? .8 : 1.5;   // butterfly and breaststroke pull with both arms at once
+        if (v > 10) { V.beat += dt * rate * (.5 + r); if (V.beat >= 1) { V.beat -= 1; stroke(st === 1 ? .55 : st === 2 ? .3 : .35, st === 3 ? 900 : 1150); if (st === 1) setTimeout(() => burst('lowpass', 500, .3, .4), 120); } }
+      }
+      if (veh === 'boat' && v > 60) { V.beat2 += dt * (.8 + r * 1.5); if (V.beat2 >= 1) { V.beat2 -= Math.random() * .5 + .6; burst('bandpass', 700 + Math.random() * 500, .18, .15 + r * .15); } }
+      if (veh === 'plane' && now > V.next) { V.next = now + 12 + Math.random() * 10; burst('lowpass', 300, 1.5, .12); }
+      waterG.gain.setTargetAtTime(water, t(), .1); windG.gain.setTargetAtTime(wind, t(), .1);
+    },
+    neigh, trainHorn,
     grass(v) { if (ac) grassG.gain.setTargetAtTime(v * 0.3, t(), 0.08); },
     beep(hi) { tone(hi ? 880 : 440, hi ? 0.6 : 0.2, 'square', 0.12); },
     crash(v) { burst('lowpass', 900, 0.35, 0.4 + 0.5 * v); tone(110, 0.3, 'sawtooth', 0.15 + 0.25 * v, 35); burst('highpass', 3000, 0.15, 0.25 * v); },
@@ -1461,6 +1517,7 @@ function applyHit(ix, iy, px, py, car = me) {
   if (j < 60) return;
   car.lastCrash = performance.now();
   if (j > 280 && (car === me || car.local)) recEvent('crash', idOf(car), Math.min(5, j / 90));
+  if (car === me && j > 200) { const v = vehAt(me.idx); if (v === 'horse') sfx.neigh(.22); else if (v === 'swim' || v === 'boat') sfx.splash(); }
   if (car === me) { shake = Math.min(0.5, 0.15 + j / 600); sfx.crash(Math.min(1, j / 400)); navigator.vibrate && navigator.vibrate(Math.min(120, 30 + j / 4)); }
   else if (me.racing && Math.hypot(car.x - me.x, car.y - me.y) < 700) sfx.crash(Math.min(1, j / 400) * .5);
   car.sparks = 0.25; car.sparkX = px; car.sparkY = py;
@@ -1838,13 +1895,34 @@ function drawName(x, y, name, h) {
   ctx.restore();
 }
 // boat, train and plane for the mixed mode (all simple shapes in the player's colour)
+// puffs of train smoke and horse dust left behind, and how far each plane/boat is leaning into a turn
+const PUFFS = [], LEAN = new Map();
+function drawPuffs() {
+  const now = performance.now();
+  for (let i = PUFFS.length - 1; i >= 0; i--) {
+    const p = PUFFS[i], age = (now - p.t0) / p.life; if (age >= 1) { PUFFS.splice(i, 1); continue; }
+    ctx.fillStyle = p.c + (.55 * (1 - age)) + ')'; ctx.beginPath(); ctx.arc(p.x + p.vx * age, p.y + p.vy * age, p.r * (1 + age * 1.8), 0, 7); ctx.fill();
+  }
+}
 function drawVehicle(x, y, a, color, v, h, flame, stroke) {
+  const now = performance.now(), L = LEAN.get(color) || { a, b: 0, puff: 0, x, y }; LEAN.set(color, L);
+  let da = a - L.a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+  const moved = Math.hypot(x - L.x, y - L.y);
+  L.b += (Math.max(-1, Math.min(1, da * 14)) - L.b) * .15; L.a = a; L.x = x; L.y = y;
+  if ((v === 'train' || v === 'horse') && moved > 2 && now - L.puff > (v === 'train' ? 90 : 140) && PUFFS.length < 160) {
+    L.puff = now; const bx = x - Math.cos(a) * (v === 'train' ? -14 : 22), by = y - Math.sin(a) * (v === 'train' ? -14 : 22);
+    PUFFS.push(v === 'train' ? { x: bx, y: by, vx: -Math.cos(a) * 30 + 12, vy: -Math.sin(a) * 30 - 18, r: 9, life: 1400, t0: now, c: 'rgba(236,239,241,' }
+      : { x: bx, y: by, vx: (Math.random() - .5) * 20, vy: (Math.random() - .5) * 20, r: 6, life: 600, t0: now, c: 'rgba(161,136,127,' });
+  }
   const rr = (x0, y0, w, hh, r) => { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y0, w, hh, r) : ctx.rect(x0, y0, w, hh); ctx.fill(); };
   if (v === 'plane') {   // shadow far below
     ctx.save(); ctx.translate(x + 40 * h, y + 40 * h); ctx.rotate(a); ctx.fillStyle = 'rgba(0,0,0,.22)';
     ctx.fillRect(-24, -5, 48, 10); ctx.fillRect(-4, -30, 14, 60); ctx.fillRect(-24, -14, 8, 28); ctx.restore();
   }
   ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  if (v === 'plane') ctx.scale(1, 1 - .45 * Math.abs(L.b));                                    // wings dip as the plane banks into a turn
+  else if (v === 'boat') ctx.rotate(Math.sin(now / 260 + x * .01) * .07 + L.b * .12);           // rocking on the waves
+  else if (v === 'horse') { const b = 1 + .06 * Math.sin(now / 45); ctx.scale(b, b); }           // galloping bob
   if (flame) { const fl = flame === 2 ? 45 + Math.random() * 30 : 18 + Math.random() * 14; ctx.fillStyle = '#ff9800'; ctx.beginPath(); ctx.moveTo(-26, -7); ctx.lineTo(-26 - fl, 0); ctx.lineTo(-26, 7); ctx.fill(); }
   if (v === 'swim') {
     const t = performance.now() / 1000, st = stroke | 0, ph = t * (st === 1 ? 5 : st === 2 ? 3.5 : 6);
@@ -2028,6 +2106,7 @@ function render(dt) {
   drawBridge(nowS);
   for (const [id, o] of RC) if (onDeck(o.idx || 0)) drawOther(id, o);
   if (onDeck(me.idx)) drawMe();
+  drawPuffs();
   // if I am under the bridge, show my car faintly through it
   if (me.racing && BRIDGE && cdist(me.idx, BRIDGE.u) < 12) { ctx.globalAlpha = .45; drawMe(); ctx.globalAlpha = 1; }
   drawHazHigh(nowS, ht);
@@ -2098,13 +2177,14 @@ function frame(t) {
   }
   if (me.racing) {
     step(dt); hud();
-    sfx.engine(me.s, true, me.boost > 0);
-    sfx.skid(me.spin > 0 ? 1 : me.steer && Math.abs(me.s) > 380 ? 0.35 : 0);
-    sfx.grass((me.grass || me.mud) && Math.abs(me.s) > 40 ? Math.min(1, Math.abs(me.s) / 250) : 0);
+    const myVeh = vehAt(me.idx), onLand = myVeh === 'car' || myVeh === 'horse';
+    sfx.vehicle(dt, myVeh, me.s, true, me.boost > 0, me.stroke | 0);
+    sfx.skid(myVeh === 'car' && (me.spin > 0 ? 1 : me.steer && Math.abs(me.s) > 380 ? 0.35 : 0));
+    sfx.grass(onLand && (me.grass || me.mud) && Math.abs(me.s) > 40 ? Math.min(1, Math.abs(me.s) / 250) : 0);
     sendT += dt; if (sendT > 0.066) { sendT = 0; sendMsg({ t: 'st', x: me.x, y: me.y, a: me.a, s: me.s, d: effD(me), f: carF(me) }); }
     drawMini();
   }
-  else { sfx.engine(0, false); sfx.skid(0); sfx.grass(0); }
+  else { sfx.engine(0, false); sfx.vehicle(dt, '', 0, false); sfx.skid(0); sfx.grass(0); }
   if (phase === 'race' || me.racing) { updateBots(dt); updateItems(dt); recFrame(dt); }
   if (REPLAY) updateReplay(dt);
   render(dt);
