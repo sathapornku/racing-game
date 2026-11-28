@@ -209,7 +209,7 @@ function checkEnd() {
   if (allDone || timeout) {
     phase = 'results';
     broadcast({ t: 'results', list: results() });
-    setTimeout(() => { if (phase === 'results') { phase = 'lobby'; sendLobby(); } }, 15000);
+    setTimeout(() => { if (phase === 'results') { phase = 'lobby'; sendLobby(); } }, 45000);
     players().forEach(p => { p.racing = false; });
     bots = []; botOwner = 0;
     sendLobby();

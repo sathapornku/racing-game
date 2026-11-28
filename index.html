@@ -59,6 +59,15 @@
   #botRow { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 0 8px; font-size: 16px; font-weight: 700; }
   #botRow button { width: 38px; height: 38px; border-radius: 10px; border: 0; font-size: 18px; font-weight: 800; background: #455a64; color: #fff; }
   #botRow button.on { background: #ffca28; color: #222; }
+  #replayUI { position: fixed; inset: 0; pointer-events: none; z-index: 8; }
+  #replayUI .bar { position: absolute; left: 0; right: 0; height: 12%; background: #000d; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px; gap: 12px;
+    font-size: 22px; font-weight: 900; text-shadow: 0 2px 6px #000; }
+  #replayUI .bar.top { top: 0; padding-top: env(safe-area-inset-top); } #replayUI .bar.bottom { bottom: 0; }
+  #replayUI .rec { color: #ff5252; font-size: 16px; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .3; } }
+  #skipBtn { position: absolute; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 3%); pointer-events: auto; font-size: 20px; font-weight: 900; padding: 12px 20px;
+    border-radius: 14px; border: 0; background: #ffca28; color: #222; box-shadow: 0 3px 10px #0008; }
+  #slowmo { position: absolute; left: 16px; bottom: calc(env(safe-area-inset-bottom) + 4%); font-size: 18px; font-weight: 900; color: #80d8ff; text-shadow: 0 2px 6px #000; }
   #net { position: fixed; bottom: 4px; left: 0; right: 0; text-align: center; font-size: 12px; color: #fff9; pointer-events: none; }
 </style>
 </head>
@@ -74,11 +83,13 @@
 </div>
 <div id="net"></div>
 <div id="toast" class="hidden"></div>
+<div id="replayUI" class="hidden"><div class="bar top"><span class="rec">● REPLAY</span><span id="replayCap"></span></div><div class="bar bottom"></div>
+  <button id="skipBtn">ข้าม ⏭</button><div id="slowmo" class="hidden">สโลว์โมชัน 🐢</div></div>
 <div id="mute" class="hidden">🔊</div>
 
 <div class="overlay" id="joinBox">
   <div class="card">
-    <h1>🏁 แว๊น แว๊น</h1>
+    <h1><span id="flag">🏁</span> แว๊น แว๊น</h1>
     <p class="sub">แข่งรถกับเพื่อนที่ต่อ Wi-Fi วงเดียวกัน</p>
     <input id="name" maxlength="12" placeholder="ชื่อนักแข่ง" autocomplete="off">
     <button class="main" id="joinBtn">เข้าห้อง</button>
@@ -103,7 +114,7 @@
     <p class="sub" id="resultTrack"></p>
     <ul id="resultList"></ul>
     <button class="main" id="againBtn">กลับห้องรอ</button>
-    <div class="hint">จะกลับห้องรออัตโนมัติใน 15 วินาที</div>
+    <div class="hint">จะกลับห้องรออัตโนมัติใน 45 วินาที</div>
   </div>
 </div>
 
@@ -568,7 +579,7 @@ function useItem() {
     sfx.splat();
   } else if (it === 'rocket') {
     // strap on a rocket: the car drives itself along the road very fast and nothing can touch it
-    me.rocket = 5; me.rocketOff = null; sfx.boost(); toast('ติดจรวด! 🔥');
+    me.rocket = 5; me.rocketOff = null; sfx.boost(); toast('ติดจรวด! 🔥'); recEvent('rocket', myId, 3.5);
   } else if (it === 'magnet') {
     // super magnet: every car still racing is pulled in behind me like train carriages
     const list = allCars().filter(o => o !== me && !o.finished && !o.ftime).sort((a, b) => (b.dist || 0) - (a.dist || 0)).map(o => o.id);
@@ -594,11 +605,11 @@ function sendTaunt(text) {
 function handleFx(from, m) {
   const now = performance.now();
   if (m.k === 'missile') MISSILES.set(m.id, { x: m.x, y: m.y, a: m.a, target: m.target, owner: from, born: now, idx: nearest(m.x, m.y, null).i });
-  else if (m.k === 'mboom') { MISSILES.delete(m.id); BOOMS.push({ x: m.x, y: m.y, t0: now }); if (Math.hypot(m.x - me.x, m.y - me.y) < 1200) sfx.boom(.5); }
+  else if (m.k === 'mboom') { const hit = MISSILES.get(m.id); if (hit && hit.target) recEvent('missile', hit.target, 7); MISSILES.delete(m.id); BOOMS.push({ x: m.x, y: m.y, t0: now }); if (Math.hypot(m.x - me.x, m.y - me.y) < 1200) sfx.boom(.5); }
   else if (m.k === 'oil') OILS.set(m.id, { x: m.x, y: m.y, owner: from, born: now, idx: m.a | 0 });
   else if (m.k === 'magnet') {
     const list = (m.list || []).map(Number), until = now + 4000;
-    MAGNET = { from, list, until };
+    MAGNET = { from, list, until }; recEvent('magnet', from, 8);
     list.forEach((id, k) => {
       const c = id === myId ? (me.racing && !me.finished ? me : null) : others.get(id);
       if (c && (c === me || c.local) && !c.finished) c.tow = { from, k, until };
@@ -606,11 +617,13 @@ function handleFx(from, m) {
     if (list.includes(myId) && me.racing && !me.finished) { toast('แม่เหล็กของ ' + playerInfo(from).name + ' ดูดมาต่อท้าย 🧲'); sfx.shieldOn(); }
   }
   else if (m.k === 'dance') {
+    recEvent('dance', from, 7);
     for (const c of allCars()) if (c.id !== from && !(c === me && from === myId) && (c === me || c.local) && !c.finished && !(c.rocket > 0)) { c.dance = 3; c.s = 0; }
     if (from !== myId && me.racing && !me.finished && me.dance > 0) { toast(playerInfo(from).name + ' สั่งให้เต้น! 💃🕺'); navigator.vibrate && navigator.vibrate([60, 60, 60]); }
     sfx.fanfare();
   }
   else if (m.k === 'ink') {
+    recEvent('ink', m.to, 3);
     BUBBLES.set(m.to, { text: '🦑 โดนหมึก!', until: now + 2500 });
     if (m.to === myId && me.racing) {
       if (me.shield > 0) { me.shield = 0; sfx.pop(); toast('โล่กันหมึกไว้ได้! 🛡️'); }
@@ -678,6 +691,7 @@ function updateItems(dt) {
     if (!me.item) {
       const r = Math.random();
       if (r < .03) { me.bag = ALL_ITEMS.slice(1); me.item = ALL_ITEMS[0]; sfx.fanfare(); toast('🎁 ไอเทมพิเศษสุด! ได้ทุกอย่าง กดใช้ทีละอัน'); }
+      else if (_rz) { me.item = 'rocket'; sfx.pickup(); }
       else { me.item = r < .23 ? 'missile' : r < .38 ? 'shield' : r < .51 ? 'oil' : r < .66 ? 'squid' : r < .8 ? 'rocket' : r < .92 ? 'magnet' : 'dance'; sfx.pickup(); }
       updateItemBtn();
     }
@@ -732,7 +746,7 @@ function drawDance(time) {
     for (let k = 0; k < 3; k++) { const ph = (time * .9 + k / 3 + id * .37) % 1; ctx.globalAlpha = 1 - ph; ctx.fillText(['🎵', '🎶', '💃'][k], Math.sin(ph * 6 + k * 2) * 26, -30 - ph * 60); }
     ctx.restore(); ctx.globalAlpha = 1; };
   if (me.racing && me.dance > 0) notes(me.x, me.y, myId);
-  for (const o of others.values()) if (carF(o) & 8) notes(o.x, o.y, o.id);
+  for (const o of RC.values()) if (carF(o) & 8) notes(o.x, o.y, o.id);
 }
 // magnet: a chain from the magnet car through every car it pulled in
 function drawMagnet(time) {
@@ -767,8 +781,8 @@ function drawItemsHigh(time) {
   const shieldAt = (x, y) => { ctx.strokeStyle = 'rgba(0,229,255,' + (.6 + .3 * Math.sin(time * 10)) + ')'; ctx.lineWidth = 4; ctx.fillStyle = 'rgba(0,229,255,.15)';
     ctx.beginPath(); ctx.arc(x, y, 36, 0, 7); ctx.fill(); ctx.stroke(); };
   if (me.racing && me.shield > 0 && (me.shield > 1 || Math.floor(time * 8) % 2)) shieldAt(me.x, me.y);
-  for (const o of others.values()) if (o.f & 1) shieldAt(o.x, o.y);
-  for (const ms of MISSILES.values()) {
+  for (const o of RC.values()) if (o.f & 1) shieldAt(o.x, o.y);
+  for (const ms of RM ? RM.map(([x, y, a]) => ({ x, y, a })) : MISSILES.values()) {
     ctx.save(); ctx.translate(ms.x, ms.y); ctx.rotate(ms.a);
     ctx.fillStyle = '#ff9800'; ctx.beginPath(); ctx.moveTo(-14, -5); ctx.lineTo(-30 - Math.random() * 12, 0); ctx.lineTo(-14, 5); ctx.fill();
     ctx.fillStyle = '#eceff1'; ctx.fillRect(-14, -6, 22, 12);
@@ -948,9 +962,13 @@ function renderLobby() {
   const inRace = phase === 'race' && !me.racing;
   $('lobbyMsg').textContent = inRace ? 'กำลังแข่งอยู่ รอรอบหน้านะ' : 'ผู้เล่น ' + lobbyPlayers.filter(p => !p.bot).length + ' คน · ใครก็กดเริ่มได้';
   $('startBtn').disabled = phase === 'race';
-  if (phase === 'lobby') { show('resultBox', false); show('lobbyBox', true); resetZoom(); }
+  if (phase === 'lobby') { endReplay(); show('resultBox', false); show('lobbyBox', true); resetZoom(); }
   else if (inRace) show('lobbyBox', true);
 }
+let _rz = false; try { _rz = localStorage.getItem('rz') === '1'; } catch (e) {}
+{ let n = 0, t0 = 0; $('flag').addEventListener('click', () => { const now = Date.now(); if (now - t0 > 2500) n = 0; t0 = now;
+  if (++n === 7) { n = 0; _rz = !_rz; try { localStorage.setItem('rz', _rz ? '1' : '0'); } catch (e) {}
+    $('flag').textContent = _rz ? '🏎️' : '🏁'; setTimeout(() => { $('flag').textContent = '🏁'; }, 900); navigator.vibrate && navigator.vibrate(_rz ? [40, 40, 40] : 120); } }); }
 $('joinBtn').onclick = () => {
   sfx.init();
   myName = $('name').value.trim().slice(0, 12) || 'นักซิ่ง';
@@ -983,7 +1001,8 @@ function showResults(list) {
     const tm = document.createElement('span'); tm.className = 'time'; tm.textContent = p.finished ? fmt(p.ftime) : 'ไม่จบ';
     li.append(rk, sw, nm, tm); ul.append(li);
   });
-  show('resultBox', true); resetZoom();
+  pendingResults = list;
+  if (!startReplay(list)) { show('resultBox', true); resetZoom(); }
 }
 
 function beginRace(grid) {
@@ -993,7 +1012,7 @@ function beginRace(grid) {
   const g = gridPos(slot), idx = g.idx, a = g.a;
   me.x = g.x; me.y = g.y;
   if (botOwner === myId) grid.forEach((id, k) => { if (id >= 1000) { const p = gridPos(k); others.set(id, makeBot(id, p, p.idx - N)); } });
-  resetItems(); me.spin = 0; me.boost = 0; me.air = 0; me.ink = null; me.rocket = 0; me.tow = null; MAGNET = null; me.dance = 0; me.cd = {}; me.kx = 0; me.ky = 0; me.lastCrash = 0; me.sparks = 0; OBS.forEach(o => { o.gone = 0; }); marks.length = 0; lastCount = 99;
+  resetItems(); me.spin = 0; me.boost = 0; me.air = 0; me.ink = null; me.rocket = 0; me.tow = null; MAGNET = null; me.dance = 0; endReplay(); recReset(); me.cd = {}; me.kx = 0; me.ky = 0; me.lastCrash = 0; me.sparks = 0; OBS.forEach(o => { o.gone = 0; }); marks.length = 0; lastCount = 99;
   me.a = a; me.s = 0; me.idx = idx; me.dist = idx - N; me.racing = true; me.finished = false; me.ftime = 0;
   show('lobbyBox', false); show('resultBox', false);
   show('controls', true); show('hud', true); show('mini', true); show('mute', true);
@@ -1071,7 +1090,7 @@ function botDrive(b, dt) {
     const it = b.item; b.item = null;
     if (it === 'missile') botFx(b, { k: 'missile', id: b.id * 1000 + (++fxSeq % 1000), x: b.x + Math.cos(b.a) * 34, y: b.y + Math.sin(b.a) * 34, a: b.a, target: pickTarget(true, b) || 0 });
     else if (it === 'oil') botFx(b, { k: 'oil', id: b.id * 1000 + (++fxSeq % 1000), x: b.x - Math.cos(b.a) * 40, y: b.y - Math.sin(b.a) * 40, a: b.idx });
-    else if (it === 'rocket') { b.rocket = 5; b.rocketOff = null; }
+    else if (it === 'rocket') { b.rocket = 5; b.rocketOff = null; recEvent('rocket', b.id, 3.5); }
     else if (it === 'dance') botFx(b, { k: 'dance' });
     else { const to = pickTarget(true, b); if (to) botFx(b, { k: 'ink', to }); }
   }
@@ -1206,7 +1225,7 @@ function step(dt, car = me, input = keys) {
   // jump when crossing the top of a jump hill fast enough
   if (!air && d > 0 && car.spin <= 0 && car.s > 330) for (const h of HILLS)
     if (h.jump && cdist(prevIdx, h.c) + cdist(h.c, car.idx) === cdist(prevIdx, car.idx) && h.c !== prevIdx) {
-      car.air = car.airT = 0.3 + (car.s - 330) / 650; S.launch();
+      car.air = car.airT = 0.3 + (car.s - 330) / 650; S.launch(); recEvent('jump', idOf(car), 1.5 + car.s / 250);
     }
   if (!car.finished && car.dist >= finD()) {
     car.finished = true; car.ftime = serverNow() - startAt; sendMsg(isMe ? { t: 'fin' } : { t: 'bfin', id: car.id }); S.fanfare(); isMe && navigator.vibrate && navigator.vibrate(200);
@@ -1220,6 +1239,7 @@ function applyHit(ix, iy, px, py, car = me) {
   car.kx += ix - along * hx; car.ky += iy - along * hy;    // the rest knocks it sideways
   if (j < 60) return;
   car.lastCrash = performance.now();
+  if (j > 280 && (car === me || car.local)) recEvent('crash', idOf(car), Math.min(5, j / 90));
   if (car === me) { shake = Math.min(0.5, 0.15 + j / 600); sfx.crash(Math.min(1, j / 400)); navigator.vibrate && navigator.vibrate(Math.min(120, 30 + j / 4)); }
   else if (me.racing && Math.hypot(car.x - me.x, car.y - me.y) < 700) sfx.crash(Math.min(1, j / 400) * .5);
   car.sparks = 0.25; car.sparkX = px; car.sparkY = py;
@@ -1588,40 +1608,136 @@ function drawCar(x, y, a, color, name, flame, h) {
   }
 }
 let camA = 0, idleT = 0, camZoom = 0;
+// ---------------- replay ----------------
+// While racing, every phone records where every car is (20 times a second) and notes exciting moments.
+// After the race it plays up to 3 highlights, then the winner crossing the line in slow motion.
+const REC = { frames: [], events: [], names: new Map(), leader: 0, fin: new Set(), recT: 0 };
+let REPLAY = null, RC = others, RM = null, pendingResults = null;
+const idOf = c => c === me ? myId : c.id;
+const pinfo = id => (REPLAY || phase === 'results') && REC.names.get(id) || playerInfo(id);
+function recReset() { REC.frames = []; REC.events = []; REC.names.clear(); REC.leader = 0; REC.fin.clear(); REC.recT = 0; }
+function recEvent(kind, id, score) {
+  if (!id || phase !== 'race' && !me.racing) return;
+  const t = (serverNow() - startAt) / 1000; if (t < 0) return;
+  REC.events.push({ t, kind, id, score });
+}
+function recFrame(dt) {
+  const t = (serverNow() - startAt) / 1000; if (t < 0) return;
+  REC.recT += dt;
+  const finished = REC.fin.size < (me.finished ? 1 : 0) + [...others.values()].filter(o => o.finished || o.ftime).length;
+  if (REC.recT < 0.05 && !finished) return; REC.recT = 0;
+  const cars = [];
+  const add = (id, c) => {
+    cars.push([id, c.x, c.y, c.a, carF(c), c.idx | 0, c.dist || 0]);
+    if (!REC.names.has(id)) { const p = playerInfo(id); if (p.name !== '?') REC.names.set(id, p); }
+    const done = c === me ? me.finished : c.finished || c.ftime;
+    if (done && !REC.fin.has(id)) { REC.fin.add(id); REC.events.push({ t: c === me ? me.ftime / 1000 : (c.ftime ? c.ftime / 1000 : t), kind: 'finish', id, score: 0 }); }
+  };
+  if (me.racing) add(myId, me);
+  for (const [id, o] of others) add(id, o);
+  // who is leading? a new leader is a highlight
+  let lead = 0, best = -1e18; for (const c of cars) if (!REC.fin.has(c[0]) && c[6] > best) { best = c[6]; lead = c[0]; }
+  if (lead && REC.leader && lead !== REC.leader && t > 8) REC.events.push({ t, kind: 'lead', id: lead, score: 4 });
+  if (lead) REC.leader = lead;
+  REC.frames.push({ t, cars, ms: [...MISSILES.values()].map(m => [m.x, m.y, m.a]) });
+}
+const CAPTION = {
+  crash: n => 'ชนสนั่น! 💥 ' + n, missile: n => n + ' โดนจรวด! 🚀', jump: n => n + ' บินข้ามเนิน! 🛫', magnet: n => 'แม่เหล็กของ ' + n + ' ดูดทั้งสนาม! 🧲',
+  dance: n => n + ' สั่งทุกคันเต้น! 💃', ink: n => n + ' โดนหมึก! 🦑', rocket: n => n + ' ติดจรวด! 🔥', lead: n => n + ' แซงขึ้นนำ! 🏎️', finish: n => n + ' เข้าเส้นชัย! 🏁',
+};
+function buildClips(list) {
+  if (REC.frames.length < 40) return [];
+  const end = REC.frames[REC.frames.length - 1].t, clips = [];
+  const winner = list.find(p => p.finished), wEv = winner && REC.events.find(e => e.kind === 'finish' && e.id === winner.id);
+  const finT = wEv ? wEv.t : end;
+  // best moments, at least 6 s apart, not overlapping the finish clip
+  const picks = [];
+  for (const e of REC.events.filter(e => e.score > 0).sort((a, b) => b.score - a.score)) {
+    if (picks.length >= 3) break;
+    if (e.t < 3 || e.t > finT - 4 || picks.some(p => Math.abs(p.t - e.t) < 6)) continue;
+    picks.push(e);
+  }
+  picks.sort((a, b) => a.t - b.t);
+  for (const e of picks) clips.push({ t0: e.t - 2.2, t1: Math.min(end, e.t + 2), id: e.id, slow: [e.t - .5, e.t + .8], cap: CAPTION[e.kind](pinfo(e.id).name), kind: e.kind });
+  if (wEv) clips.push({ t0: finT - 3, t1: Math.min(end, finT + 1.5), id: winner.id, slow: [finT - 1, finT + .6], cap: CAPTION.finish(winner.name), kind: 'finish' });
+  return clips;
+}
+function startReplay(list) {
+  for (const p of list) REC.names.set(p.id, { name: p.name, color: p.color });
+  const clips = buildClips(list);
+  if (!clips.length) return false;
+  REPLAY = { clips, k: 0, t: clips[0].t0, camA: null }; me.ink = null;
+  show('replayUI', true); $('replayCap').textContent = clips[0].cap;
+  return true;
+}
+function endReplay() {
+  if (!REPLAY) return;
+  REPLAY = null; RC = others; RM = null; show('replayUI', false); show('slowmo', false);
+  if (pendingResults && phase === 'results') show('resultBox', true);
+  pendingResults = null; resetZoom();
+}
+$('skipBtn').addEventListener('click', endReplay);
+// cars at replay time t (smoothly between recorded frames)
+function replayCars(t) {
+  const F = REC.frames; let lo = 0, hi = F.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (F[m].t <= t) lo = m; else hi = m; }
+  const A = F[lo], B = F[hi], u = Math.max(0, Math.min(1, (t - A.t) / ((B.t - A.t) || 1))), map = new Map();
+  for (const c of A.cars) {
+    const d = B.cars.find(x => x[0] === c[0]) || c;
+    let da = d[3] - c[3]; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    map.set(c[0], { id: c[0], x: c[1] + (d[1] - c[1]) * u, y: c[2] + (d[2] - c[2]) * u, a: c[3] + da * u, f: c[4], idx: c[5], dist: c[6] });
+  }
+  return { cars: map, ms: (u < .5 ? A : B).ms };
+}
+function updateReplay(dt) {
+  const R = REPLAY, c = R.clips[R.k];
+  const slow = R.t > c.slow[0] && R.t < c.slow[1];
+  show('slowmo', slow);
+  R.t += dt * (slow ? .35 : 1);
+  if (R.t > c.t1) {
+    R.k++;
+    if (R.k >= R.clips.length) { endReplay(); return; }
+    R.t = R.clips[R.k].t0; R.camA = null; $('replayCap').textContent = R.clips[R.k].cap;
+  }
+  const rc = replayCars(R.t); RC = rc.cars; RM = rc.ms;
+}
+
 function render(dt) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.fillStyle = THEME.bg; ctx.fillRect(0, 0, W, H);
   let cx, cy, target;
-  if (me.racing) { cx = me.x; cy = me.y; target = -(me.spin > 0 ? me.spinA : me.a) - Math.PI / 2; }
+  const focus = REPLAY && RC.get(REPLAY.clips[REPLAY.k].id);
+  if (focus) { cx = focus.x; cy = focus.y; target = -focus.a - Math.PI / 2; if (REPLAY.camA == null) { REPLAY.camA = 1; camA = target; } }
+  else if (me.racing) { cx = me.x; cy = me.y; target = -(me.spin > 0 ? me.spinA : me.a) - Math.PI / 2; }
   else { idleT += dt * 0.08; const i = ((Math.floor(idleT * N) % N) + N) % N; cx = TR[i][0]; cy = TR[i][1]; target = -tang(i) - Math.PI / 2; }
   let da = target - camA; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
   camA += da * Math.min(1, dt * 8);
   // zoom in close while racing, ease back out when the race is over
   const base = Math.min(W, H) / 560;
-  const zTarget = me.racing && !me.finished ? base * 2.1 * (1 - Math.min(0.25, Math.abs(me.s) / MAXS * 0.25)) : base * 0.8;
+  const zTarget = REPLAY ? base * 1.9 : me.racing && !me.finished ? base * 2.1 * (1 - Math.min(0.25, Math.abs(me.s) / MAXS * 0.25)) : base * 0.8;
   camZoom = camZoom ? camZoom + (zTarget - camZoom) * Math.min(1, dt * 2.5) : zTarget;
   const zoom = camZoom;
   let sx = 0, sy = 0; if (shake > 0) { shake -= dt; sx = (Math.random() - .5) * 14 * shake / .35; sy = (Math.random() - .5) * 14 * shake / .35; }
   ctx.translate(W / 2 + sx, H * 0.7 + sy); ctx.rotate(camA); ctx.scale(zoom, zoom); ctx.translate(-cx, -cy);
   camX = cx; camY = cy; camR = Math.hypot(W, H) / zoom / 2;
-  const nowS = performance.now() / 1000, ht = me.racing || phase === 'race' ? (serverNow() - startAt) / 1000 : nowS;
+  const nowS = performance.now() / 1000, ht = REPLAY ? REPLAY.t : me.racing || phase === 'race' ? (serverNow() - startAt) / 1000 : nowS;
   drawTrack(); drawObstacles(nowS); drawHazLow(nowS, ht); drawItemsLow(nowS); drawTrees();
   // cars: those under or beside the bridge first, then the bridge deck, then cars on the deck
   const meH = elevAt(me.idx) + (me.air > 0 ? .8 * Math.sin(Math.PI * (1 - me.air / me.airT)) : 0);
-  const drawOther = (id, o, ghost) => { const p = playerInfo(id); if (ghost) ctx.globalAlpha = .6;
+  const drawOther = (id, o, ghost) => { const p = pinfo(id); if (ghost) ctx.globalAlpha = .6;
     const dz = carF(o) & 8;
     drawCar(o.x, o.y + (dz ? danceHop(id) : 0), o.a + (dz ? danceTwist(id) : 0), p.color, p.name, carF(o) & 4 ? 2 : false, (dz ? .15 : 0) + elevAt(o.idx || 0) + (o.f & 2 ? .5 : 0)); ctx.globalAlpha = 1; };
   const drawMe = () => { if (me.racing) drawCar(me.x, me.y + (me.dance > 0 ? danceHop(myId) : 0), me.a + (me.dance > 0 ? danceTwist(myId) : 0), playerInfo(myId).color, '', me.rocket > 0 ? 2 : me.boost > 0, meH + (me.dance > 0 ? .15 : 0)); };
-  for (const [id, o] of others) if (!onDeck(o.idx || 0)) drawOther(id, o);
+  for (const [id, o] of RC) if (!onDeck(o.idx || 0)) drawOther(id, o);
   if (!onDeck(me.idx)) drawMe();
   drawBridge(nowS);
-  for (const [id, o] of others) if (onDeck(o.idx || 0)) drawOther(id, o);
+  for (const [id, o] of RC) if (onDeck(o.idx || 0)) drawOther(id, o);
   if (onDeck(me.idx)) drawMe();
   // if I am under the bridge, show my car faintly through it
   if (me.racing && BRIDGE && cdist(me.idx, BRIDGE.u) < 12) { ctx.globalAlpha = .45; drawMe(); ctx.globalAlpha = 1; }
   drawHazHigh(nowS, ht);
   drawTunnels(nowS);
-  for (const [id, o] of others) if (inTunnel(o.idx || 0, 3)) drawOther(id, o, true);
+  for (const [id, o] of RC) if (inTunnel(o.idx || 0, 3)) drawOther(id, o, true);
   if (me.racing && inTunnel(me.idx, 3)) {
     // headlights in the tunnel
     const g = ctx.createRadialGradient(me.x + Math.cos(me.a) * 30, me.y + Math.sin(me.a) * 30, 5, me.x + Math.cos(me.a) * 120, me.y + Math.sin(me.a) * 120, 170);
@@ -1694,13 +1810,14 @@ function frame(t) {
     drawMini();
   }
   else { sfx.engine(0, false); sfx.skid(0); sfx.grass(0); }
-  if (phase === 'race' || me.racing) { updateBots(dt); updateItems(dt); }
+  if (phase === 'race' || me.racing) { updateBots(dt); updateItems(dt); recFrame(dt); }
+  if (REPLAY) updateReplay(dt);
   render(dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 connect();
-window.__game = { ALL_ITEMS, updateItemBtn, allCars, get MAGNET() { return MAGNET; }, get HILLS() { return HILLS; }, get TUNNELS() { return TUNNELS; }, get BRIDGE() { return BRIDGE; }, get ELEV() { return ELEV; }, splashInk, useItem, sendTaunt, MISSILES, OILS, BUBBLES, BOXES, step, beginRace, get myId() { return myId; }, shiftStart(ms) { startAt -= ms; }, setStart(v) { startAt = v; }, me, input, others, OBS, MOV, TRACKS, buildTrack, genTrack, trackOk, spline, get SEGLEN() { return SEGLEN; }, get N() { return N; }, get TR() { return TR; }, get track() { return trackId; } };
+window.__game = { REC, get REPLAY() { return REPLAY; }, ALL_ITEMS, updateItemBtn, allCars, get MAGNET() { return MAGNET; }, get HILLS() { return HILLS; }, get TUNNELS() { return TUNNELS; }, get BRIDGE() { return BRIDGE; }, get ELEV() { return ELEV; }, splashInk, useItem, sendTaunt, MISSILES, OILS, BUBBLES, BOXES, step, beginRace, get myId() { return myId; }, shiftStart(ms) { startAt -= ms; }, setStart(v) { startAt = v; }, me, input, others, OBS, MOV, TRACKS, buildTrack, genTrack, trackOk, spline, get SEGLEN() { return SEGLEN; }, get N() { return N; }, get TR() { return TR; }, get track() { return trackId; } };
 })();
 </script>
 </body>
