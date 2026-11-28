@@ -37,7 +37,7 @@
   #emoPick { position: fixed; right: 108px; bottom: calc(env(safe-area-inset-bottom) + 200px); display: flex; flex-direction: column; gap: 8px; z-index: 6; }
   #emoPick button { font-size: 18px; font-weight: 800; padding: 10px 14px; border-radius: 14px; border: 0; background: #fff; color: #212121; box-shadow: 0 3px 10px #0007; text-align: left; }
   #toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 196px); background: #000b; color: #fff;
-    font-size: 22px; font-weight: 800; padding: 10px 18px; border-radius: 14px; white-space: nowrap; pointer-events: none; z-index: 7; }
+    font-size: 22px; font-weight: 800; padding: 10px 18px; border-radius: 14px; white-space: normal; width: max-content; max-width: 88vw; text-align: center; line-height: 1.2; pointer-events: none; z-index: 7; }
   .overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100%; background: #000c; display: flex; align-items: center; justify-content: center;
     padding: 16px; z-index: 10; }
   .card { background: #263238; border-radius: 18px; padding: 22px; width: 100%; max-width: 380px; text-align: center;
@@ -182,7 +182,9 @@ const SHAPES = { 6: 'fig8', 13: 'fig8', 19: 'fig8' };
 TRACKS.forEach((t, i) => { t.shape = SHAPES[i] || 'twisty'; });
 const HALF = 70, RUNOFF = 95, SUB = 20;
 let SPRINT = null, SPAN = 1, DRAWN = [];
-const finD = () => SPRINT ? SPRINT.fin : LAPS * N;
+const finD = (car) => (SPRINT ? SPRINT.fin : LAPS * N) + (car && car.xlap ? car.xlap * N : 0);
+// distance used for positions: cars hit by the lap item count one lap further back
+const effD = o => (o.dist == null ? -1e9 : o.dist) - (o.xlap || 0) * N;
 let TR = [], N = 0, trackPath = null, THEME = TRACKS[0], trackId = -1, SEGLEN = 20;
 let minX = 0, minY = 0, maxX = 0, maxY = 0;
 const tang = i => { i = ((Math.round(i) % N) + N) % N; const a = TR[(i-1+N)%N], b = TR[(i+1)%N]; return Math.atan2(b[1]-a[1], b[0]-a[0]); };
@@ -520,8 +522,8 @@ function hazards(dt, t, car = me) {
 }
 
 // ---------------- items, weapons and taunts ----------------
-const ITEM_ICON = { missile: '🚀', shield: '🛡️', oil: '🛢️', squid: '🦑', rocket: '🔥', magnet: '🧲', dance: '💃' };
-const ALL_ITEMS = ['dance', 'missile', 'squid', 'magnet', 'oil', 'shield', 'rocket'];
+const ITEM_ICON = { missile: '🚀', shield: '🛡️', oil: '🛢️', squid: '🦑', rocket: '🔥', magnet: '🧲', dance: '💃', mirror: '🪞', brush: '🪥', lap: '🔁' };
+const ALL_ITEMS = ['dance', 'missile', 'squid', 'magnet', 'oil', 'shield', 'rocket', 'mirror', 'brush', 'lap'];
 let MAGNET = null;
 const TAUNTS = ['Hahahahaha 😂', 'Ew, junk car 🤣', 'Ew, turtle 🐢', 'Call me boss, kid 😎'];
 const BOXES = [], MISSILES = new Map(), OILS = new Map(), BUBBLES = new Map(), BOOMS = [];
@@ -542,7 +544,7 @@ function buildBoxes() {
   }
 }
 function resetItems() {
-  me.item = null; me.bag = []; me.shield = 0; me.dance = 0; MISSILES.clear(); OILS.clear(); BUBBLES.clear(); BOOMS.length = 0;
+  me.item = null; me.bag = []; me.shield = 0; me.dance = 0; me.mirror = 0; me.brush = 0; MISSILES.clear(); OILS.clear(); BUBBLES.clear(); BOOMS.length = 0;
   BOXES.forEach(b => { b.back = 0; }); updateItemBtn(); show('emoPick', false);
 }
 function updateItemBtn() {
@@ -574,6 +576,12 @@ function useItem() {
     fx({ k: 'missile', id: myId * 1000 + (++fxSeq % 1000), x: me.x + Math.cos(me.a) * 34, y: me.y + Math.sin(me.a) * 34, a: me.a, target: pickTarget(true) || 0 });
     sfx.launch();
   } else if (it === 'shield') { me.shield = 5; sfx.shieldOn(); }
+  else if (it === 'brush') { me.brush = 7; sfx.shieldOn(); toast('Toothbrush! The road is scrubbed clean for 7s 🪥✨'); }
+  else if (it === 'lap') {
+    if (!allCars().some(o => o !== me && !o.finished && !o.ftime)) { refund(it); toast('Nobody to send back 🔁'); return; }
+    fx({ k: 'lap' }); toast('Everyone else must drive 1 more lap! 🔁'); recEvent('lap', myId, 8);
+  }
+  else if (it === 'mirror') { me.mirror = 8; sfx.shieldOn(); toast('Mirror on! Attacks bounce back for 8s 🪞'); }
   else if (it === 'oil') {
     fx({ k: 'oil', id: myId * 1000 + (++fxSeq % 1000), x: me.x - Math.cos(me.a) * 40, y: me.y - Math.sin(me.a) * 40, a: me.idx });
     sfx.splat();
@@ -596,6 +604,12 @@ function useItem() {
     fx({ k: 'ink', to }); sfx.splat();
   }
 }
+// lap item: on loop tracks the finish moves one lap further away; on the straight the car is sent one lap back
+function addLap(car) {
+  if (!SPRINT) { car.xlap = (car.xlap || 0) + 1; return; }
+  const per = finD() / THEME.sprint, f = Math.max(0, car.dist - per), p = trackAt(f % N);
+  car.dist = f; car.x = p[0]; car.y = p[1]; car.idx = Math.floor(f) % N; car.s = 0; car.kx = 0; car.ky = 0; car.rocketOff = null;
+}
 function sendTaunt(text) {
   show('emoPick', false);
   const to = pickTarget(false);
@@ -604,21 +618,43 @@ function sendTaunt(text) {
 }
 function handleFx(from, m) {
   const now = performance.now();
-  if (m.k === 'missile') MISSILES.set(m.id, { x: m.x, y: m.y, a: m.a, target: m.target, owner: from, born: now, idx: nearest(m.x, m.y, null).i });
+  if (m.k === 'missile') MISSILES.set(m.id, { x: m.x, y: m.y, a: m.a, target: m.target, owner: from, born: now, idx: nearest(m.x, m.y, null).i, bounced: m.to === 1 });
+  else if (m.k === 'mgone') MISSILES.delete(m.id);
+  else if (m.k === 'lap' || m.k === 'rlap') {
+    const bounce = m.k === 'lap' && from !== myId && me.mirror > 0 && me.racing && !me.finished;
+    if (bounce) { fx({ k: 'rlap', to: from }); toast('Mirror! ' + playerInfo(from).name + ' gets the extra lap 🪞🔁'); }
+    for (const c of allCars()) {
+      if (c.finished || c.ftime || !(c === me || c.local)) continue;
+      const cid = c === me ? myId : c.id;
+      if (m.k === 'rlap' ? cid !== m.to : (cid === from || (c === me && bounce))) continue;
+      addLap(c);
+      if (c === me) { toast(playerInfo(from).name + (m.k === 'rlap' ? ' bounced it: 1 more lap for you! 🔁' : ' gave you 1 more lap! 🔁')); navigator.vibrate && navigator.vibrate([80, 40, 80]); }
+    }
+  }
+  else if (m.k === 'rdance') {
+    const c = m.to === myId ? (me.racing ? me : null) : others.get(m.to);
+    if (c && (c === me || c.local) && !c.finished) { c.dance = 3; c.s = 0; }
+    if (c === me) toast(playerInfo(from).name + ' bounced your dance back! 🪞💃');
+    recEvent('bounce', from, 7); sfx.fanfare();
+  }
   else if (m.k === 'mboom') { const hit = MISSILES.get(m.id); if (hit && hit.target) recEvent('missile', hit.target, 7); MISSILES.delete(m.id); BOOMS.push({ x: m.x, y: m.y, t0: now }); if (Math.hypot(m.x - me.x, m.y - me.y) < 1200) sfx.boom(.5); }
   else if (m.k === 'oil') OILS.set(m.id, { x: m.x, y: m.y, owner: from, born: now, idx: m.a | 0 });
   else if (m.k === 'magnet') {
     const list = (m.list || []).map(Number), until = now + 4000;
     MAGNET = { from, list, until }; recEvent('magnet', from, 8);
+    const bounce = from !== myId && !m.a && me.mirror > 0 && list.includes(myId);
     list.forEach((id, k) => {
-      const c = id === myId ? (me.racing && !me.finished ? me : null) : others.get(id);
+      const c = id === myId ? (me.racing && !me.finished && !bounce ? me : null) : others.get(id);
       if (c && (c === me || c.local) && !c.finished) c.tow = { from, k, until };
     });
-    if (list.includes(myId) && me.racing && !me.finished) { toast(playerInfo(from).name + "'s magnet pulled you in 🧲"); sfx.shieldOn(); }
+    if (bounce) { toast('Mirror! ' + playerInfo(from).name + ' gets pulled behind you 🪞🧲'); fx({ k: 'magnet', list: [from], a: 1 }); recEvent('bounce', myId, 8); }
+    else if (list.includes(myId) && me.racing && !me.finished) { toast(playerInfo(from).name + "'s magnet pulled you in 🧲"); sfx.shieldOn(); }
   }
   else if (m.k === 'dance') {
     recEvent('dance', from, 7);
-    for (const c of allCars()) if (c.id !== from && !(c === me && from === myId) && (c === me || c.local) && !c.finished && !(c.rocket > 0)) { c.dance = 3; c.s = 0; }
+    const bounce = from !== myId && me.mirror > 0 && me.racing && !me.finished;
+    if (bounce) { fx({ k: 'rdance', to: from }); toast('Mirror! The dance bounced back 🪞💃'); }
+    for (const c of allCars()) if (c.id !== from && !(c === me && from === myId) && !(c === me && bounce) && (c === me || c.local) && !c.finished && !(c.rocket > 0)) { c.dance = 3; c.s = 0; }
     if (from !== myId && me.racing && !me.finished && me.dance > 0) { toast(playerInfo(from).name + ' made you dance! 💃🕺'); navigator.vibrate && navigator.vibrate([60, 60, 60]); }
     sfx.fanfare();
   }
@@ -626,7 +662,9 @@ function handleFx(from, m) {
     recEvent('ink', m.to, 3);
     BUBBLES.set(m.to, { text: '🦑 Inked!', until: now + 2500 });
     if (m.to === myId && me.racing) {
-      if (me.shield > 0) { me.shield = 0; sfx.pop(); toast('Shield blocked the ink! 🛡️'); }
+      if (me.brush > 0) { sfx.pop(); toast('Toothbrush wiped the ink off 🪥'); }
+      else if (me.mirror > 0 && !m.a && from !== myId) { fx({ k: 'ink', to: from, a: 1 }); toast('Mirror! Ink bounced back to ' + playerInfo(from).name + ' 🪞🦑'); recEvent('bounce', myId, 7); }
+      else if (me.shield > 0) { me.shield = 0; sfx.pop(); toast('Shield blocked the ink! 🛡️'); }
       else { splashInk(); sfx.splat(); toast('Inked by ' + playerInfo(from).name + ' 🦑'); navigator.vibrate && navigator.vibrate([30, 30, 60]); }
     }
   }
@@ -641,6 +679,8 @@ function handleFx(from, m) {
 function updateItems(dt) {
   const now = performance.now();
   if (me.shield > 0) me.shield -= dt;
+  if (me.mirror > 0) me.mirror -= dt;
+  if (me.brush > 0) me.brush -= dt;
   for (const [id, ms] of MISSILES) {
     if (now - ms.born > 4500) { MISSILES.delete(id); continue; }
     const tgt = ms.target === myId ? (me.racing ? me : null) : others.get(ms.target);
@@ -652,6 +692,14 @@ function updateItems(dt) {
     ms.x += Math.cos(ms.a) * 820 * dt; ms.y += Math.sin(ms.a) * 820 * dt;
     // the car that gets hit decides the hit, so it is always fair on the victim's screen
     if (me.racing && !(me.rocket > 0) && ms.owner !== myId && Math.hypot(me.x - ms.x, me.y - ms.y) < 32) {
+      if (me.brush > 0) { MISSILES.delete(id); fx({ k: 'mgone', id }); sfx.pop(); toast('Toothbrush scrubbed the missile away 🪥'); continue; }
+      if (me.mirror > 0 && !ms.bounced) {
+        // mirror: send the missile straight back at whoever fired it
+        MISSILES.delete(id); fx({ k: 'mgone', id });
+        fx({ k: 'missile', id: myId * 1000 + (++fxSeq % 1000), x: Math.round(ms.x), y: Math.round(ms.y), a: ms.a + Math.PI, target: ms.owner, to: 1 });
+        sfx.launch(); toast('Mirror! Missile bounced back to ' + playerInfo(ms.owner).name + ' 🪞🚀'); recEvent('bounce', myId, 8);
+        continue;
+      }
       if (me.shield > 0) { me.shield = 0; sfx.pop(); toast('Shield blocked the missile! 🛡️'); }
       else {
         applyHit(Math.cos(ms.a) * 420, Math.sin(ms.a) * 420, me.x, me.y);
@@ -681,7 +729,7 @@ function updateItems(dt) {
     if (now - o.born > 30000) { OILS.delete(id); continue; }
     if (o.owner === myId && now - o.born < 1500) continue;
     if (Math.hypot(me.x - o.x, me.y - o.y) < 28 && cdist(o.idx, me.idx) < 40 && !(me.air > 0) && !(me.rocket > 0)) {
-      if (me.shield <= 0 && me.spin <= 0) { me.spin = SPIN; me.spinA = me.a; me.spinDir = Math.random() < .5 ? -1 : 1; me.s *= .6; sfx.splash(); }
+      if (me.shield <= 0 && !(me.brush > 0) && me.spin <= 0) { me.spin = SPIN; me.spinA = me.a; me.spinDir = Math.random() < .5 ? -1 : 1; me.s *= .6; sfx.splash(); }
       fx({ k: 'oilgone', id });
     }
   }
@@ -692,7 +740,7 @@ function updateItems(dt) {
       const r = Math.random();
       if (r < .03) { me.bag = ALL_ITEMS.slice(1); me.item = ALL_ITEMS[0]; sfx.fanfare(); toast('🎁 MEGA ITEM! You got everything, use one at a time'); }
       else if (_rz) { me.item = 'rocket'; sfx.pickup(); }
-      else { me.item = r < .23 ? 'missile' : r < .38 ? 'shield' : r < .51 ? 'oil' : r < .66 ? 'squid' : r < .8 ? 'rocket' : r < .92 ? 'magnet' : 'dance'; sfx.pickup(); }
+      else { me.item = r < .22 ? 'missile' : r < .35 ? 'shield' : r < .47 ? 'oil' : r < .6 ? 'squid' : r < .73 ? 'rocket' : r < .82 ? 'magnet' : r < .89 ? 'mirror' : r < .94 ? 'brush' : r < .97 ? 'lap' : 'dance'; sfx.pickup(); }
       updateItemBtn();
     }
   }
@@ -782,6 +830,12 @@ function drawItemsHigh(time) {
     ctx.beginPath(); ctx.arc(x, y, 36, 0, 7); ctx.fill(); ctx.stroke(); };
   if (me.racing && me.shield > 0 && (me.shield > 1 || Math.floor(time * 8) % 2)) shieldAt(me.x, me.y);
   for (const o of RC.values()) if (o.f & 1) shieldAt(o.x, o.y);
+  const mirrorAt = (x, y) => { ctx.save(); ctx.translate(x, y); ctx.rotate(time * 3); ctx.lineWidth = 4; for (let k = 0; k < 6; k++) { ctx.strokeStyle = 'hsl(' + (k * 60 + time * 200) % 360 + ',100%,65%)'; ctx.beginPath(); ctx.arc(0, 0, 38, k * Math.PI / 3, k * Math.PI / 3 + .8); ctx.stroke(); } ctx.restore(); };
+  if (me.racing && me.mirror > 0 && (me.mirror > 1 || Math.floor(time * 8) % 2)) mirrorAt(me.x, me.y);
+  for (const o of RC.values()) if (o.f & 16) mirrorAt(o.x, o.y);
+  const foamAt = (x, y, r) => { for (let k = 0; k < 14; k++) { const a = k * 2.4 + time * 2, d = r * (.55 + .45 * Math.abs(Math.sin(k * 1.7 + time * 3))); ctx.fillStyle = k % 3 ? 'rgba(255,255,255,.75)' : 'rgba(129,212,250,.8)'; ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 5 + (k % 4) * 2, 0, 7); ctx.fill(); } };
+  if (me.racing && me.brush > 0 && (me.brush > 1.5 || Math.floor(time * 8) % 2)) foamAt(me.x, me.y, 60);
+  for (const o of RC.values()) if (o.f & 32) foamAt(o.x, o.y, 60);
   for (const ms of RM ? RM.map(([x, y, a]) => ({ x, y, a })) : MISSILES.values()) {
     ctx.save(); ctx.translate(ms.x, ms.y); ctx.rotate(ms.a);
     ctx.fillStyle = '#ff9800'; ctx.beginPath(); ctx.moveTo(-14, -5); ctx.lineTo(-30 - Math.random() * 12, 0); ctx.lineTo(-14, 5); ctx.fill();
@@ -1016,7 +1070,7 @@ function beginRace(grid) {
   const g = gridPos(slot), idx = g.idx, a = g.a;
   me.x = g.x; me.y = g.y;
   if (botOwner === myId) grid.forEach((id, k) => { if (id >= 1000) { const p = gridPos(k); others.set(id, makeBot(id, p, p.idx - N)); } });
-  resetItems(); me.spin = 0; me.boost = 0; me.air = 0; me.ink = null; me.rocket = 0; me.tow = null; MAGNET = null; me.dance = 0; endReplay(); recReset(); me.cd = {}; me.kx = 0; me.ky = 0; me.lastCrash = 0; me.sparks = 0; OBS.forEach(o => { o.gone = 0; }); marks.length = 0; lastCount = 99;
+  resetItems(); me.spin = 0; me.boost = 0; me.air = 0; me.ink = null; me.rocket = 0; me.xlap = 0; me.tow = null; MAGNET = null; me.dance = 0; endReplay(); recReset(); me.cd = {}; me.kx = 0; me.ky = 0; me.lastCrash = 0; me.sparks = 0; OBS.forEach(o => { o.gone = 0; }); marks.length = 0; lastCount = 99;
   me.a = a; me.s = 0; me.idx = idx; me.dist = idx - N; me.racing = true; me.finished = false; me.ftime = 0;
   show('lobbyBox', false); show('resultBox', false);
   show('controls', true); show('hud', true); show('mini', true); show('mute', true);
@@ -1109,7 +1163,7 @@ function updateBots(dt) {
   }
   if (!any) return;
   botSendT += dt;
-  if (botSendT > 0.066) { botSendT = 0; for (const b of others.values()) if (b.local) sendMsg({ t: 'bst', id: b.id, x: b.x, y: b.y, a: b.a, s: b.s, d: b.dist, f: b.f }); }
+  if (botSendT > 0.066) { botSendT = 0; for (const b of others.values()) if (b.local) sendMsg({ t: 'bst', id: b.id, x: b.x, y: b.y, a: b.a, s: b.s, d: effD(b), f: b.f }); }
 }
 function takeOverBots() {
   for (const o of others.values()) if (o.id >= 1000 && !o.local) {
@@ -1157,7 +1211,7 @@ function step(dt, car = me, input = keys) {
   // obstacles
   const nowMs = performance.now();
   car.mud = false;
-  for (let k = 0; k < OBS.length && !air; k++) {
+  for (let k = 0; k < OBS.length && !air && !(car.brush > 0 && car === me); k++) {
     const o = OBS[k], dx = car.x - o.x, dy = car.y - o.y, d = Math.hypot(dx, dy);
     if (o.type === 'cone') {
       // hitting a cone knocks it flying (it comes back after a while) and costs most of your speed
@@ -1177,7 +1231,7 @@ function step(dt, car = me, input = keys) {
       } else if (o.type === 'boost') { car.boost = 1.3; S.boost(); }
     }
   }
-  if (car.shield <= 0 && !air) hazards(dt, (serverNow() - startAt) / 1000, car);
+  if (car.shield <= 0 && !(car.brush > 0) && !air) hazards(dt, (serverNow() - startAt) / 1000, car);
   // skid marks while spinning or turning hard at speed
   if (car.spin > 0 || (steerIn && Math.abs(car.s) > 380) || (car.boost > 0 && car.boost > 1.1)) {
     const c = Math.cos(car.a), sn = Math.sin(car.a);
@@ -1231,7 +1285,7 @@ function step(dt, car = me, input = keys) {
     if (h.jump && cdist(prevIdx, h.c) + cdist(h.c, car.idx) === cdist(prevIdx, car.idx) && h.c !== prevIdx) {
       car.air = car.airT = 0.3 + (car.s - 330) / 650; S.launch(); recEvent('jump', idOf(car), 1.5 + car.s / 250);
     }
-  if (!car.finished && car.dist >= finD()) {
+  if (!car.finished && car.dist >= finD(car)) {
     car.finished = true; car.ftime = serverNow() - startAt; sendMsg(isMe ? { t: 'fin' } : { t: 'bfin', id: car.id }); S.fanfare(); isMe && navigator.vibrate && navigator.vibrate(200);
   }
 }
@@ -1252,7 +1306,7 @@ function applyHit(ix, iy, px, py, car = me) {
 const MUTE = new Proxy({}, { get: () => () => {} });
 // every car this phone knows about: me, other players, bots
 function allCars() { const l = [...others.values()]; if (me.racing) l.push(me); return l; }
-const carF = o => o === me ? (me.shield > 0 ? 1 : 0) | (me.air > 0 ? 2 : 0) | (me.rocket > 0 ? 4 : 0) | (me.dance > 0 ? 8 : 0)
+const carF = o => o === me ? (me.shield > 0 ? 1 : 0) | (me.air > 0 ? 2 : 0) | (me.rocket > 0 ? 4 : 0) | (me.dance > 0 ? 8 : 0) | (me.mirror > 0 ? 16 : 0) | (me.brush > 0 ? 32 : 0)
   : o.local ? (o.air > 0 ? 2 : 0) | (o.rocket > 0 ? 4 : 0) | (o.dance > 0 ? 8 : 0) : (o.f | 0);
 // rocket or magnet tow: the car runs along the road on rails. Returns true when it handled this frame.
 function railStep(dt, car, S, isMe) {
@@ -1276,7 +1330,7 @@ function railStep(dt, car, S, isMe) {
   const f = ((target % N) + N) % N, p = trackAt(f), q = trackAt(f + .5), r = trackAt(f - .5), a = Math.atan2(q[1] - r[1], q[0] - r[0]);
   car.x = p[0] - Math.sin(a) * off; car.y = p[1] + Math.cos(a) * off; car.a = a;
   car.dist = target; car.idx = Math.floor(f) % N; car.spin = 0; car.kx = 0; car.ky = 0; car.air = 0;
-  if (!car.finished && car.dist >= finD()) {
+  if (!car.finished && car.dist >= finD(car)) {
     car.finished = true; car.ftime = serverNow() - startAt; sendMsg(isMe ? { t: 'fin' } : { t: 'bfin', id: car.id }); S.fanfare(); isMe && navigator.vibrate && navigator.vibrate(200);
   }
   return true;
@@ -1439,6 +1493,7 @@ function drawObstacles(time) {
   for (const m of marks) { ctx.moveTo(m[0], m[1]); ctx.lineTo(m[2], m[3]); }
   ctx.stroke();
   for (const o of OBS) {
+    if (o.type !== 'boost' && cleanNear(o.x, o.y)) continue;
     if (o.type === 'water') {
       ctx.fillStyle = '#1565c0cc'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.25, o.r, o.a, 0, 7); ctx.fill();
       ctx.fillStyle = '#64b5f6aa'; ctx.beginPath(); ctx.ellipse(o.x - o.r * .3, o.y - o.r * .25, o.r * .55, o.r * .3, o.a, 0, 7); ctx.fill();
@@ -1533,10 +1588,11 @@ function drawAnimal(kind, x, y, a) {
     el(0, 0, 12, 10, '#6d4c41'); el(11, 0, 8, 8, '#6d4c41'); el(13, 0, 5, 5, '#d7ccc8'); }
   ctx.restore();
 }
+const cleanNear = (x, y) => me.racing && me.brush > 0 && Math.hypot(x - me.x, y - me.y) < 320;
 function drawHazHigh(time, t) {
   for (const o of MOV) {
     if (o.type === 'cross' || o.type === 'skier' || o.type === 'traffic') {
-      const p = movPos(o, t); if (!vis(p.x, p.y, 80)) continue;
+      const p = movPos(o, t); if (!vis(p.x, p.y, 80) || cleanNear(p.x, p.y)) continue;
       if (o.type === 'cross') drawAnimal(o.kind, p.x, p.y, p.a);
       else if (o.type === 'traffic') drawCar(p.x, p.y, p.a, o.color, '', false, elevAt(p.f));
       else {
@@ -1647,7 +1703,7 @@ function recFrame(dt) {
 }
 const CAPTION = {
   crash: n => 'Big crash! 💥 ' + n, missile: n => n + ' hit by a missile! 🚀', jump: n => n + ' flies over the hill! 🛫', magnet: n => n + "'s magnet pulls everyone! 🧲",
-  dance: n => n + ' makes everyone dance! 💃', ink: n => n + ' gets inked! 🦑', rocket: n => n + ' rocket boost! 🔥', lead: n => n + ' takes the lead! 🏎️', finish: n => n + ' crosses the line! 🏁',
+  dance: n => n + ' makes everyone dance! 💃', ink: n => n + ' gets inked! 🦑', rocket: n => n + ' rocket boost! 🔥', lead: n => n + ' takes the lead! 🏎️', finish: n => n + ' crosses the line! 🏁', bounce: n => n + ' bounces it back! 🪞', lap: n => n + ' makes everyone drive an extra lap! 🔁',
 };
 function buildClips(list) {
   if (REC.frames.length < 40) return [];
@@ -1772,15 +1828,15 @@ function drawMini() {
   dot(me.x, me.y, playerInfo(myId).color, 10);
 }
 function myRank() {
-  const all = [{ id: myId, dist: me.dist, ftime: me.finished ? (me.ftime || 1) : 0 }];
-  for (const [id, o] of others) all.push({ id, dist: o.dist || -1e9, ftime: o.ftime || 0 });
+  const all = [{ id: myId, dist: effD(me), ftime: me.finished ? (me.ftime || 1) : 0 }];
+  for (const [id, o] of others) all.push({ id, dist: o.local ? effD(o) : o.dist || -1e9, ftime: o.ftime || 0 });
   all.sort((a, b) => (!!b.ftime - !!a.ftime) || (a.ftime && b.ftime ? a.ftime - b.ftime : b.dist - a.dist));
   return [all.findIndex(p => p.id === myId) + 1, all.length];
 }
 function hud() {
   const now = serverNow(), [r, n] = myRank();
   $('hudPos').textContent = 'Pos ' + r + '/' + n;
-  const laps = SPRINT ? THEME.sprint : LAPS, per = finD() / laps;
+  const base = SPRINT ? THEME.sprint : LAPS, per = finD() / base, laps = base + (me.xlap || 0);
   $('hudLap').textContent = 'Lap ' + Math.max(1, Math.min(laps, Math.floor(me.dist / per) + 1)) + '/' + laps;
   $('hudTime').textContent = fmt(me.finished ? me.ftime : now - startAt);
   $('hudSpd').textContent = Math.round(Math.abs(me.s) * 0.4) + ' km/h';
@@ -1810,7 +1866,7 @@ function frame(t) {
     sfx.engine(me.s, true, me.boost > 0);
     sfx.skid(me.spin > 0 ? 1 : me.steer && Math.abs(me.s) > 380 ? 0.35 : 0);
     sfx.grass((me.grass || me.mud) && Math.abs(me.s) > 40 ? Math.min(1, Math.abs(me.s) / 250) : 0);
-    sendT += dt; if (sendT > 0.066) { sendT = 0; sendMsg({ t: 'st', x: me.x, y: me.y, a: me.a, s: me.s, d: me.dist, f: carF(me) }); }
+    sendT += dt; if (sendT > 0.066) { sendT = 0; sendMsg({ t: 'st', x: me.x, y: me.y, a: me.a, s: me.s, d: effD(me), f: carF(me) }); }
     drawMini();
   }
   else { sfx.engine(0, false); sfx.skid(0); sfx.grass(0); }
@@ -1821,7 +1877,7 @@ function frame(t) {
 }
 requestAnimationFrame(frame);
 connect();
-window.__game = { REC, get REPLAY() { return REPLAY; }, ALL_ITEMS, updateItemBtn, allCars, get MAGNET() { return MAGNET; }, get HILLS() { return HILLS; }, get TUNNELS() { return TUNNELS; }, get BRIDGE() { return BRIDGE; }, get ELEV() { return ELEV; }, splashInk, useItem, sendTaunt, MISSILES, OILS, BUBBLES, BOXES, step, beginRace, get myId() { return myId; }, shiftStart(ms) { startAt -= ms; }, setStart(v) { startAt = v; }, me, input, others, OBS, MOV, TRACKS, buildTrack, genTrack, trackOk, spline, get SEGLEN() { return SEGLEN; }, get N() { return N; }, get TR() { return TR; }, get track() { return trackId; } };
+window.__game = { REC, addLap, get REPLAY() { return REPLAY; }, ALL_ITEMS, updateItemBtn, allCars, get MAGNET() { return MAGNET; }, get HILLS() { return HILLS; }, get TUNNELS() { return TUNNELS; }, get BRIDGE() { return BRIDGE; }, get ELEV() { return ELEV; }, splashInk, useItem, sendTaunt, MISSILES, OILS, BUBBLES, BOXES, step, beginRace, get myId() { return myId; }, shiftStart(ms) { startAt -= ms; }, setStart(v) { startAt = v; }, me, input, others, OBS, MOV, TRACKS, buildTrack, genTrack, trackOk, spline, get SEGLEN() { return SEGLEN; }, get N() { return N; }, get TR() { return TR; }, get track() { return trackId; } };
 })();
 </script>
 </body>

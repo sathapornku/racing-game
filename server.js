@@ -125,7 +125,7 @@ function onMsg(c, m) {
       break;
     case 'bst': {
       const b = bots.find(q => q.id === m.id);
-      if (b && c.id === botOwner && phase === 'race') { b.x = num(m.x); b.y = num(m.y); b.a = num(m.a); b.s = num(m.s); b.dist = num(m.d); b.f = num(m.f) & 15; }
+      if (b && c.id === botOwner && phase === 'race') { b.x = num(m.x); b.y = num(m.y); b.a = num(m.a); b.s = num(m.s); b.dist = num(m.d); b.f = num(m.f) & 63; }
       break;
     }
     case 'bfin': {
@@ -138,7 +138,7 @@ function onMsg(c, m) {
       break;
     }
     case 'st':
-      if (p && p.racing && phase === 'race') { p.x = num(m.x); p.y = num(m.y); p.a = num(m.a); p.s = num(m.s); p.dist = num(m.d); p.f = num(m.f) & 15; }
+      if (p && p.racing && phase === 'race') { p.x = num(m.x); p.y = num(m.y); p.a = num(m.a); p.s = num(m.s); p.dist = num(m.d); p.f = num(m.f) & 63; }
       break;
     case 'fin':
       if (p && p.racing && !p.finished && phase === 'race' && Date.now() > startAt) {
@@ -157,7 +157,7 @@ function onMsg(c, m) {
     }
     case 'fx': {
       // items and taunts: pass a cleaned copy on to everyone else in the race
-      if (!p || phase !== 'race' || !['missile', 'mboom', 'oil', 'oilgone', 'emo', 'ink', 'magnet', 'dance'].includes(m.k)) break;
+      if (!p || phase !== 'race' || !['missile', 'mboom', 'mgone', 'oil', 'oilgone', 'emo', 'ink', 'magnet', 'dance', 'rdance', 'lap', 'rlap'].includes(m.k)) break;
       const byBot = c.id === botOwner && bots.some(b => b.id === m.bot);
       if (!p.racing && !byBot) break;
       const out = { t: 'fx', from: byBot ? m.bot : c.id, k: m.k, id: num(m.id), x: num(m.x), y: num(m.y), a: num(m.a), target: num(m.target), to: num(m.to) };
