@@ -46,7 +46,7 @@ server.on('upgrade', (req, sock) => {
   sock.on('data', d => { c.buf = Buffer.concat([c.buf, d]); parse(c); });
   const drop = () => { if (!clients.has(c.id)) return; clients.delete(c.id); onLeave(c); };
   sock.on('close', drop); sock.on('error', drop); sock.on('end', drop);
-  send(c, { t: 'hello', id: c.id, now: Date.now(), laps: LAPS, phase, track });
+  send(c, { t: 'hello', id: c.id, now: Date.now(), laps: LAPS, phase, track, mix: mixMode, startAt });
   sendLobby();
 });
 
@@ -93,13 +93,13 @@ let startAt = 0, firstFinish = 0;
 const players = () => [...clients.values()].filter(c => c.player).map(c => c.player);
 // computer cars: simulated on one player's phone (botOwner) and shared through the server like real players
 const BOT_NAMES = ['Piggy Bot', 'TomYum Bot', 'SomTam Bot', 'Turbo Turtle', 'Rocket Bot'];
-let botCount = 4, bots = [], botOwner = 0;
+let botCount = 4, bots = [], botOwner = 0, mixMode = 1;
 const racers = () => players().filter(p => p.racing).concat(bots);
 const num = v => (typeof v === 'number' && isFinite(v) ? v : 0);
 const cleanName = n => String(n || '').replace(/[<>&"]/g, '').trim().slice(0, 12);
 
 function sendLobby() {
-  broadcast({ t: 'lobby', phase, bots: botCount, players: players().map(p => ({ id: p.id, name: p.name, color: p.color, racing: p.racing }))
+  broadcast({ t: 'lobby', phase, bots: botCount, mix: mixMode, players: players().map(p => ({ id: p.id, name: p.name, color: p.color, racing: p.racing }))
     .concat(bots.map(b => ({ id: b.id, name: b.name, color: b.color, racing: true, bot: true }))) });
 }
 
@@ -119,6 +119,9 @@ function onMsg(c, m) {
     }
     case 'start':
       if (phase !== 'race' && p) startRace(c);
+      break;
+    case 'mode':
+      if (p && phase !== 'race') { mixMode = num(m.mix) ? 1 : 0; sendLobby(); }
       break;
     case 'bots':
       if (p && phase !== 'race') { botCount = Math.max(0, Math.min(5, Math.round(num(m.n)))); sendLobby(); }
@@ -190,7 +193,7 @@ function startRace(starter) {
   firstFinish = 0;
   sendLobby();
   // bots start at the back of the grid
-  broadcast({ t: 'start', startAt, now: Date.now(), laps: LAPS, track, grid: ps.map(p => p.id).concat(bots.map(b => b.id)), botOwner });
+  broadcast({ t: 'start', startAt, now: Date.now(), laps: LAPS, track, mix: mixMode, grid: ps.map(p => p.id).concat(bots.map(b => b.id)), botOwner });
   console.log('Race started on track ' + track + ' with ' + ps.length + ' player(s)');
 }
 
