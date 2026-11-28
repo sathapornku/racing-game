@@ -376,7 +376,7 @@ let ELEV = new Float32Array(1), HILLS = [], TUNNELS = [], BRIDGE = null, hillPat
 const HILLPX = 140;
 const cdist = (a, b) => { const d = (((a - b) % N) + N) % N; return Math.min(d, N - d); };
 const inRange = (i, r, m) => (((i - r.a) % N) + N) % N <= r.len + (m || 0) || (((r.a - i) % N) + N) % N <= (m || 0);
-const elevAt = i => ELEV[((Math.round(i) % N) + N) % N] || 0;
+const elevAt = i => isSea() ? 0 : ELEV[((Math.round(i) % N) + N) % N] || 0;
 const inTunnel = (i, m) => TUNNELS.some(t => inRange(i, t, m));
 const onDeck = i => !!BRIDGE && cdist(i, BRIDGE.c) <= BRIDGE.w;
 // places where hazards, item boxes and other features must not go
@@ -481,11 +481,15 @@ const STROKES = [
 ];
 let myStroke = 0; try { myStroke = Math.max(0, Math.min(3, +localStorage.getItem('stroke') || 0)); } catch (e) {}
 const vehAt = i => ZMAP ? MODES[ZMAP[((Math.floor(i) % N) + N) % N]] : 'car';
-const TRAIN_LANES = [-40, 0, 40];
+const isSea = () => MIX === 2 && ZONES.length > 0 && !!ZONES[0].sea;
+const TRAIN_LANES = [-40, 0, 40], SEA_W = 460;   // boats: how far you may sail either side of the course line
 const isCarZone = i => { if (!ZMAP) return true; const m = ZMAP[((Math.floor(i) % N) + N) % N]; return m === 0 || m === 4; };
 function buildZones(seed) {
   ZMAP = null; ZONES = [];
+  for (let i = BOXES.length - 1; i >= 0; i--) if (BOXES[i].sea) BOXES.splice(i, 1);
   if (!MIX || !N) return;
+  let s = (Math.abs(Math.floor(seed)) % 2147483646) + 1; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+  for (let k = 0; k < 5; k++) rnd();
   // one vehicle for the whole race: 2 boats, 3 trains, 4 planes, 5 horses, 6 swimming
   if (MIX >= 2) {
     const m = MIX - 1; ZMAP = new Uint8Array(N).fill(m);
@@ -494,10 +498,16 @@ function buildZones(seed) {
     if (z.m === 'swim') z.ropes = [-35, 0, 35].map(o => railPath(0, N, o));
     ZONES.push(z);
     for (const o of MOV) o.zcar = false;
+    if (z.m === 'boat') {
+      // open sea: no road, so scatter extra item boxes far out on both sides of the course
+      z.sea = true; z.path = null;
+      for (let k = 0; k < 14; k++) {
+        const idx = Math.floor(SPAN * (k + .5) / 14) % N, a = tang(idx), nx = -Math.sin(a), ny = Math.cos(a);
+        for (let j = 0; j < 3; j++) { const off = (rnd() < .5 ? -1 : 1) * (120 + rnd() * (SEA_W - 160)); BOXES.push({ x: TR[idx][0] + nx * off, y: TR[idx][1] + ny * off, back: 0, sea: true }); }
+      }
+    }
     return;
   }
-  let s = (Math.abs(Math.floor(seed)) % 2147483646) + 1; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
-  for (let k = 0; k < 5; k++) rnd();
   const L = SPAN, K = SPRINT ? 8 : 6, modes = [0];
   const pool = [1, 2, 3]; for (let k = pool.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [pool[k], pool[j]] = [pool[j], pool[k]]; }
   while (modes.length < K) {
@@ -665,6 +675,18 @@ function hazards(dt, t, car = me) {
 }
 
 // ---------------- items, weapons and taunts ----------------
+// items look and sound different in each race mode (a horse race has poop, not an oil slick)
+const SKINS = {
+  horse: { missile: ['🥕', 'carrot'], oil: ['💩', 'horse poop'], rocket: ['⚡', 'turbo gallop'], magnet: ['🪢', 'lasso'], brake: 'WHOA', clear: 'Clear trail for 7s! 🪥✨' },
+  boat: { missile: ['🚀', 'torpedo'], oil: ['🌀', 'whirlpool'], rocket: ['🔥', 'jet boost'], magnet: ['⚓', 'anchor hook'], brake: 'SLOW', clear: 'Calm sea for 7s! 🪥✨' },
+  swim: { missile: ['🐟', 'fish'], oil: ['🪼', 'jellyfish'], rocket: ['🐬', 'dolphin ride'], magnet: ['🌊', 'big wave'], brake: 'SLOW', clear: 'Clear lane for 7s! 🪥✨' },
+  plane: { missile: ['🚀', 'missile'], oil: ['⛈️', 'storm cloud'], rocket: ['🔥', 'afterburner'], brake: 'SLOW', clear: 'Clear skies for 7s! 🪥✨' },
+  train: { missile: ['🚀', 'missile'], oil: ['🪨', 'rocks on the rails'], rocket: ['🔥', 'steam boost'], magnet: ['🔗', 'coupling hook'], clear: 'Clear line for 7s! 🪥✨' },
+};
+const raceMode = () => MIX >= 2 ? MODES[MIX - 1] : 'car';
+const skin = (it, k) => { const sk = SKINS[raceMode()]; return sk && sk[it] ? sk[it][k] : null; };
+const itemIcon = it => skin(it, 0) || ITEM_ICON[it];
+const itemName = it => skin(it, 1) || { missile: 'missile', oil: 'oil slick', rocket: 'rocket boost', magnet: 'magnet' }[it] || it;
 const ITEM_ICON = { missile: '🚀', shield: '🛡️', oil: '🛢️', squid: '🦑', rocket: '🔥', magnet: '🧲', dance: '💃', mirror: '🪞', brush: '🪥', lap: '🔁' };
 const ALL_ITEMS = ['dance', 'missile', 'squid', 'magnet', 'oil', 'shield', 'rocket', 'mirror', 'brush', 'lap'];
 let MAGNET = null;
@@ -691,7 +713,7 @@ function resetItems() {
   BOXES.forEach(b => { b.back = 0; }); updateItemBtn(); show('emoPick', false);
 }
 function updateItemBtn() {
-  const el = $('item'); el.textContent = me.item ? ITEM_ICON[me.item] : '?'; el.classList.toggle('empty', !me.item);
+  const el = $('item'); el.textContent = me.item ? itemIcon(me.item) : '?'; el.classList.toggle('empty', !me.item);
   if (me.bag && me.bag.length) el.dataset.n = me.bag.length; else delete el.dataset.n;
 }
 function toast(text) {
@@ -719,10 +741,10 @@ function useItem() {
     fx({ k: 'missile', id: myId * 1000 + (++fxSeq % 1000), x: me.x + Math.cos(me.a) * 34, y: me.y + Math.sin(me.a) * 34, a: me.a, target: pickTarget(true) || 0 });
     sfx.launch();
   } else if (it === 'shield') { me.shield = 5; sfx.shieldOn(); }
-  else if (it === 'brush') { me.brush = 7; sfx.shieldOn(); toast('Toothbrush! The road is scrubbed clean for 7s 🪥✨'); }
+  else if (it === 'brush') { me.brush = 7; sfx.shieldOn(); toast((SKINS[raceMode()] || {}).clear || 'Toothbrush! The road is scrubbed clean for 7s 🪥✨'); }
   else if (it === 'lap') {
     if (!allCars().some(o => o !== me && !o.finished && !o.ftime)) { refund(it); toast('Nobody to send back 🔁'); return; }
-    fx({ k: 'lap' }); toast('Everyone else must drive 1 more lap! 🔁'); recEvent('lap', myId, 8);
+    fx({ k: 'lap' }); toast('Everyone else must go 1 more lap! 🔁'); recEvent('lap', myId, 8);
   }
   else if (it === 'mirror') { me.mirror = 8; sfx.shieldOn(); toast('Mirror on! Attacks bounce back for 8s 🪞'); }
   else if (it === 'oil') {
@@ -730,11 +752,11 @@ function useItem() {
     sfx.splat();
   } else if (it === 'rocket') {
     // strap on a rocket: the car drives itself along the road very fast and nothing can touch it
-    me.rocket = 5; me.rocketOff = null; sfx.boost(); toast('Rocket boost! 🔥'); recEvent('rocket', myId, 3.5);
+    me.rocket = 5; me.rocketOff = null; sfx.boost(); toast(itemIcon('rocket') + ' ' + itemName('rocket').replace(/^./, c => c.toUpperCase()) + '!'); recEvent('rocket', myId, 3.5);
   } else if (it === 'magnet') {
     // super magnet: every car still racing is pulled in behind me like train carriages
     const list = allCars().filter(o => o !== me && !o.finished && !o.ftime).sort((a, b) => (b.dist || 0) - (a.dist || 0)).map(o => o.id);
-    if (!list.length) { refund(it); toast('No cars to pull in 🧲'); return; }
+    if (!list.length) { refund(it); toast('Nobody to pull in ' + itemIcon('magnet')); return; }
     fx({ k: 'magnet', list }); sfx.shieldOn();
   } else if (it === 'dance') {
     // everybody else stops and dances on the spot
@@ -790,8 +812,8 @@ function handleFx(from, m) {
       const c = id === myId ? (me.racing && !me.finished && !bounce ? me : null) : others.get(id);
       if (c && (c === me || c.local) && !c.finished) c.tow = { from, k, until };
     });
-    if (bounce) { toast('Mirror! ' + playerInfo(from).name + ' gets pulled behind you 🪞🧲'); fx({ k: 'magnet', list: [from], a: 1 }); recEvent('bounce', myId, 8); }
-    else if (list.includes(myId) && me.racing && !me.finished) { toast(playerInfo(from).name + "'s magnet pulled you in 🧲"); sfx.shieldOn(); }
+    if (bounce) { toast('Mirror! ' + playerInfo(from).name + ' gets pulled behind you 🪞' + itemIcon('magnet')); fx({ k: 'magnet', list: [from], a: 1 }); recEvent('bounce', myId, 8); }
+    else if (list.includes(myId) && me.racing && !me.finished) { toast(playerInfo(from).name + "'s " + itemName('magnet') + ' pulled you in ' + itemIcon('magnet')); sfx.shieldOn(); }
   }
   else if (m.k === 'dance') {
     recEvent('dance', from, 7);
@@ -835,19 +857,19 @@ function updateItems(dt) {
     ms.x += Math.cos(ms.a) * 820 * dt; ms.y += Math.sin(ms.a) * 820 * dt;
     // the car that gets hit decides the hit, so it is always fair on the victim's screen
     if (me.racing && !(me.rocket > 0) && ms.owner !== myId && Math.hypot(me.x - ms.x, me.y - ms.y) < 32) {
-      if (me.brush > 0) { MISSILES.delete(id); fx({ k: 'mgone', id }); sfx.pop(); toast('Toothbrush scrubbed the missile away 🪥'); continue; }
+      if (me.brush > 0) { MISSILES.delete(id); fx({ k: 'mgone', id }); sfx.pop(); toast('Toothbrush scrubbed the ' + itemName('missile') + ' away 🪥'); continue; }
       if (me.mirror > 0 && !ms.bounced) {
         // mirror: send the missile straight back at whoever fired it
         MISSILES.delete(id); fx({ k: 'mgone', id });
         fx({ k: 'missile', id: myId * 1000 + (++fxSeq % 1000), x: Math.round(ms.x), y: Math.round(ms.y), a: ms.a + Math.PI, target: ms.owner, to: 1 });
-        sfx.launch(); toast('Mirror! Missile bounced back to ' + playerInfo(ms.owner).name + ' 🪞🚀'); recEvent('bounce', myId, 8);
+        sfx.launch(); toast('Mirror! The ' + itemName('missile') + ' bounced back to ' + playerInfo(ms.owner).name + ' 🪞' + itemIcon('missile')); recEvent('bounce', myId, 8);
         continue;
       }
-      if (me.shield > 0) { me.shield = 0; sfx.pop(); toast('Shield blocked the missile! 🛡️'); }
+      if (me.shield > 0) { me.shield = 0; sfx.pop(); toast('Shield blocked the ' + itemName('missile') + '! 🛡️'); }
       else {
         applyHit(Math.cos(ms.a) * 420, Math.sin(ms.a) * 420, me.x, me.y);
         me.s *= 0.25; me.spin = SPIN; me.spinA = me.a; me.spinDir = 1;
-        toast('Hit by ' + playerInfo(ms.owner).name + "'s missile 💥");
+        toast('Hit by ' + playerInfo(ms.owner).name + "'s " + itemName('missile') + ' 💥');
       }
       fx({ k: 'mboom', id, x: Math.round(ms.x), y: Math.round(ms.y) });
     }
@@ -888,9 +910,15 @@ function updateItems(dt) {
     }
   }
 }
+function emojiAt(e, x, y, size, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot || 0); ctx.font = size + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(e, 0, 0); ctx.restore();
+}
 function drawItemsLow(time) {
   const now = performance.now();
+  const oilSk = skin('oil', 0);
   for (const o of OILS.values()) {
+    if (oilSk) { emojiAt(oilSk, o.x, o.y, 46, raceMode() === 'boat' ? time * 3 : -camA); continue; }
     ctx.fillStyle = '#111c'; ctx.beginPath(); ctx.ellipse(o.x, o.y, 30, 22, 0, 0, 7); ctx.fill();
     ctx.strokeStyle = 'hsla(' + ((time * 120) % 360) + ',90%,60%,.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(o.x - 5, o.y - 4, 14, 8, .4, 0, 7); ctx.stroke();
   }
@@ -979,7 +1007,9 @@ function drawItemsHigh(time) {
   const foamAt = (x, y, r) => { for (let k = 0; k < 14; k++) { const a = k * 2.4 + time * 2, d = r * (.55 + .45 * Math.abs(Math.sin(k * 1.7 + time * 3))); ctx.fillStyle = k % 3 ? 'rgba(255,255,255,.75)' : 'rgba(129,212,250,.8)'; ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 5 + (k % 4) * 2, 0, 7); ctx.fill(); } };
   if (me.racing && me.brush > 0 && (me.brush > 1.5 || Math.floor(time * 8) % 2)) foamAt(me.x, me.y, 60);
   for (const o of RC.values()) if (o.f & 32) foamAt(o.x, o.y, 60);
+  const msSk = raceMode() === 'horse' || raceMode() === 'swim' ? skin('missile', 0) : null;
   for (const ms of RM ? RM.map(([x, y, a]) => ({ x, y, a })) : MISSILES.values()) {
+    if (msSk) { emojiAt(msSk, ms.x, ms.y, 34, ms.a + (raceMode() === 'horse' ? time * 12 : Math.PI)); continue; }
     ctx.save(); ctx.translate(ms.x, ms.y); ctx.rotate(ms.a);
     ctx.fillStyle = '#ff9800'; ctx.beginPath(); ctx.moveTo(-14, -5); ctx.lineTo(-30 - Math.random() * 12, 0); ctx.lineTo(-14, 5); ctx.fill();
     ctx.fillStyle = '#eceff1'; ctx.fillRect(-14, -6, 22, 12);
@@ -1277,7 +1307,7 @@ function beginRace(grid) {
   const g = gridPos(slot), idx = g.idx, a = g.a;
   me.x = g.x; me.y = g.y;
   if (botOwner === myId) grid.forEach((id, k) => { if (id >= 1000) { const p = gridPos(k); others.set(id, makeBot(id, p, p.idx - N)); } });
-  resetItems(); me.spin = 0; me.boost = 0; me.air = 0; me.ink = null; me.rocket = 0; me.xlap = 0; me.stroke = myStroke; me.veh = null; me.va = null; me.trOff = null; me.tow = null; MAGNET = null; me.dance = 0; endReplay(); recReset(); me.cd = {}; me.kx = 0; me.ky = 0; me.lastCrash = 0; me.sparks = 0; OBS.forEach(o => { o.gone = 0; }); marks.length = 0; lastCount = 99;
+  resetItems(); me.spin = 0; me.boost = 0; me.air = 0; me.ink = null; me.rocket = 0; me.xlap = 0; $('brake').textContent = (SKINS[raceMode()] || {}).brake || 'BRAKE'; me.stroke = myStroke; me.veh = null; me.va = null; me.trOff = null; me.tow = null; MAGNET = null; me.dance = 0; endReplay(); recReset(); me.cd = {}; me.kx = 0; me.ky = 0; me.lastCrash = 0; me.sparks = 0; OBS.forEach(o => { o.gone = 0; }); marks.length = 0; lastCount = 99;
   me.a = a; me.s = 0; me.idx = idx; me.dist = idx - N; me.racing = true; me.finished = false; me.ftime = 0;
   show('lobbyBox', false); show('resultBox', false);
   show('controls', true); show('hud', true); show('mini', true); show('mute', true);
@@ -1396,7 +1426,7 @@ function step(dt, car = me, input = keys) {
   const land = veh === 'car' || veh === 'horse', plane = veh === 'plane';
   const go = serverNow() >= startAt;
   const near = nearest(car.x, car.y, car.idx, 30);
-  const grass = !plane && near.d > HALF + 4; car.grass = grass;
+  const grass = !plane && !isSea() && near.d > HALF + 4; car.grass = grass;
   const steerIn = (input.left ? -1 : 0) + (input.right ? 1 : 0);
   car.steer = steerIn;
   if (car.boost > 0) car.boost -= dt;
@@ -1491,7 +1521,7 @@ function step(dt, car = me, input = keys) {
   if (car.sparks > 0) car.sparks -= dt;
   // fence at edge of runoff
   const n2 = nearest(car.x, car.y, near.i, 30);
-  const lim = onDeck(n2.i) ? HALF + 4 : inTunnel(n2.i) ? HALF + 22 : HALF + RUNOFF - 10;   // bridge railings and tunnel walls
+  const lim = isSea() ? SEA_W : onDeck(n2.i) ? HALF + 4 : inTunnel(n2.i) ? HALF + 22 : HALF + RUNOFF - 10;   // bridge railings and tunnel walls
   if (n2.d > lim) {
     const k = lim / n2.d; car.x = n2.px + (car.x - n2.px) * k; car.y = n2.py + (car.y - n2.py) * k; car.s *= 0.9;
   }
@@ -1572,7 +1602,29 @@ addEventListener('resize', resize);
 if (window.visualViewport) { visualViewport.addEventListener('resize', resize); visualViewport.addEventListener('scroll', resize); }
 resize();
 
+function drawSea() {
+  // open sea: waves everywhere, little buoys mark the course, a line of buoys for the start / finish
+  const t = performance.now() / 1000, G = 110, r = Math.min(camR, 1400);
+  ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  for (let gx = Math.floor((camX - r) / G) * G; gx < camX + r; gx += G) for (let gy = Math.floor((camY - r) / G) * G; gy < camY + r; gy += G) {
+    const h = Math.sin(gx * 12.9898 + gy * 78.233) * 43758.5453 % 1, x = gx + h * 60, y = gy + ((h * 7) % 1) * 60 + Math.sin(t * 1.5 + h * 6) * 8;
+    ctx.beginPath(); ctx.arc(x, y, 14, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+  }
+  const step = 14;
+  for (let i = 0; i < SPAN; i += step) {
+    const p = TR[i % N]; if (!vis(p[0], p[1], 60)) continue;
+    const bob = Math.sin(t * 2 + i) * 2;
+    ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.arc(p[0] + 3, p[1] + 4, 9, 0, 7); ctx.fill();
+    ctx.fillStyle = (i / step) % 2 ? '#ffca28' : '#ff7043'; ctx.beginPath(); ctx.arc(p[0], p[1] + bob, 8, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p[0] - 2, p[1] - 2 + bob, 3, 0, 7); ctx.fill();
+  }
+  for (const i of SPRINT ? [0, SPRINT.fin] : [0]) {
+    const a = tang(i % N), nx = -Math.sin(a), ny = Math.cos(a), p = TR[i % N];
+    for (let k = -8; k <= 8; k++) { ctx.fillStyle = k % 2 ? '#111' : '#fff'; ctx.beginPath(); ctx.arc(p[0] + nx * k * 28, p[1] + ny * k * 28, 10, 0, 7); ctx.fill(); }
+  }
+}
 function drawTrack() {
+  if (isSea()) { drawSea(); return; }
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   // earth banks either side of raised road
   ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 2 * (HALF + RUNOFF) + 90; ctx.stroke(hillPaths.bank);
@@ -2077,7 +2129,7 @@ function updateReplay(dt) {
 
 function render(dt) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.fillStyle = THEME.bg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = isSea() && (me.racing || phase === 'race' || REPLAY) ? '#0277bd' : THEME.bg; ctx.fillRect(0, 0, W, H);
   let cx, cy, target;
   const focus = REPLAY && RC.get(REPLAY.clips[REPLAY.k].id);
   if (focus) { cx = focus.x; cy = focus.y; target = -focus.a - Math.PI / 2; if (REPLAY.camA == null) { REPLAY.camA = 1; camA = target; } }
@@ -2094,7 +2146,7 @@ function render(dt) {
   ctx.translate(W / 2 + sx, H * 0.7 + sy); ctx.rotate(camA); ctx.scale(zoom, zoom); ctx.translate(-cx, -cy);
   camX = cx; camY = cy; camR = Math.hypot(W, H) / zoom / 2;
   const nowS = performance.now() / 1000, ht = REPLAY ? REPLAY.t : me.racing || phase === 'race' ? (serverNow() - startAt) / 1000 : nowS;
-  drawTrack(); drawObstacles(nowS); drawHazLow(nowS, ht); drawItemsLow(nowS); drawTrees();
+  drawTrack(); drawObstacles(nowS); drawHazLow(nowS, ht); drawItemsLow(nowS); if (!isSea()) drawTrees();
   // cars: those under or beside the bridge first, then the bridge deck, then cars on the deck
   const meH = elevAt(me.idx) + (me.air > 0 ? .8 * Math.sin(Math.PI * (1 - me.air / me.airT)) : 0);
   const drawOther = (id, o, ghost) => { const p = pinfo(id); if (ghost) ctx.globalAlpha = .6;
@@ -2103,14 +2155,14 @@ function render(dt) {
   const drawMe = () => { if (me.racing) drawCar(me.x, me.y + (me.dance > 0 ? danceHop(myId) : 0), me.a + (me.dance > 0 ? danceTwist(myId) : 0), playerInfo(myId).color, '', me.rocket > 0 ? 2 : me.boost > 0, meH + (me.dance > 0 ? .15 : 0), vehAt(me.idx), me.stroke | 0); };
   for (const [id, o] of RC) if (!onDeck(o.idx || 0)) drawOther(id, o);
   if (!onDeck(me.idx)) drawMe();
-  drawBridge(nowS);
+  if (!isSea()) drawBridge(nowS);
   for (const [id, o] of RC) if (onDeck(o.idx || 0)) drawOther(id, o);
   if (onDeck(me.idx)) drawMe();
   drawPuffs();
   // if I am under the bridge, show my car faintly through it
   if (me.racing && BRIDGE && cdist(me.idx, BRIDGE.u) < 12) { ctx.globalAlpha = .45; drawMe(); ctx.globalAlpha = 1; }
   drawHazHigh(nowS, ht);
-  drawTunnels(nowS);
+  if (!isSea()) drawTunnels(nowS);
   for (const [id, o] of RC) if (inTunnel(o.idx || 0, 3)) drawOther(id, o, true);
   if (me.racing && inTunnel(me.idx, 3)) {
     // headlights in the tunnel
